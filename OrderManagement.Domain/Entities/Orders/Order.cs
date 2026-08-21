@@ -1,9 +1,13 @@
-﻿using OrderManagement.Domain.Entities.Orders;
-using OrderManagement.Domain.Enums;
+﻿using OrderManagement.Domain.Enums;
+using OrderManagement.Domain.Events;
+using OrderManagement.Domain.ValueObjects;
+
+namespace OrderManagement.Domain.Entities.Orders;
 
 public class Order
 {
 	private readonly List<OrderItem> _items = new();
+	private readonly List<object> _domainEvents = new();
 
 	public Guid Id { get; private set; }
 
@@ -11,8 +15,13 @@ public class Order
 
 	public OrderStatus Status { get; private set; }
 
+	public Address ShippingAddress { get; private set; }
+
 	public IReadOnlyCollection<OrderItem> Items =>
 		_items.AsReadOnly();
+
+	public IReadOnlyCollection<object> DomainEvents =>
+		_domainEvents.AsReadOnly();
 
 	public decimal TotalAmount =>
 		_items.Sum(x => x.Total);
@@ -21,21 +30,31 @@ public class Order
 	{
 	}
 
-	private Order(Guid customerId)
+	private Order(
+		Guid customerId,
+		Address shippingAddress)
 	{
 		if (customerId == Guid.Empty)
 			throw new ArgumentException(
 				"CustomerId is required.",
 				nameof(customerId));
 
+		ShippingAddress = shippingAddress
+			?? throw new ArgumentNullException(
+				nameof(shippingAddress));
+
 		Id = Guid.NewGuid();
 		CustomerId = customerId;
 		Status = OrderStatus.Pending;
 	}
 
-	public static Order Create(Guid customerId)
+	public static Order Create(
+		Guid customerId,
+		Address shippingAddress)
 	{
-		return new Order(customerId);
+		return new Order(
+			customerId,
+			shippingAddress);
 	}
 
 	public void AddItem(
@@ -55,6 +74,22 @@ public class Order
 		_items.Add(item);
 	}
 
+	public void RemoveItem(Guid productId)
+	{
+		if (Status != OrderStatus.Pending)
+			throw new InvalidOperationException(
+				"Only pending orders can be modified.");
+
+		var item = _items.FirstOrDefault(
+			x => x.ProductId == productId);
+
+		if (item is null)
+			throw new InvalidOperationException(
+				"Product does not exist in the order.");
+
+		_items.Remove(item);
+	}
+
 	public void Confirm()
 	{
 		if (Status != OrderStatus.Pending)
@@ -66,21 +101,9 @@ public class Order
 				"An order must contain at least one item.");
 
 		Status = OrderStatus.Confirmed;
-	}
 
-	public void RemoveItem(Guid productId)
-	{
-		if (Status != OrderStatus.Pending)
-			throw new InvalidOperationException(
-				"Only pending orders can be modified.");
-
-		var item = _items.FirstOrDefault(x => x.ProductId == productId);
-
-		if (item is null)
-			throw new InvalidOperationException(
-				"Product does not exist in the order.");
-
-		_items.Remove(item);
+		_domainEvents.Add(
+			new OrderConfirmedDomainEvent(Id));
 	}
 
 	public void Cancel()
@@ -94,5 +117,8 @@ public class Order
 				"Order cannot be cancelled.");
 
 		Status = OrderStatus.Cancelled;
+
+		_domainEvents.Add(
+			new OrderCancelledDomainEvent(Id));
 	}
 }
