@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="OrderManagement.API/OrderManagement.API.csproj" />
+  <Project Path="OrderManagement.Application.Tests/OrderManagement.Application.Tests.csproj" Id="52239d0e-4d9d-42f1-abe1-a3690a1dba27" />
   <Project Path="OrderManagement.Application/OrderManagement.Application.csproj" />
   <Project Path="OrderManagement.Domain.Tests/OrderManagement.Domain.Tests.csproj" />
   <Project Path="OrderManagement.Domain/OrderManagement.Domain.csproj" />

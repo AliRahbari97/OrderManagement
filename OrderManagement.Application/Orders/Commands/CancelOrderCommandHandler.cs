@@ -1,0 +1,16 @@
+﻿using OrderManagement.Domain.Entities.Orders;
+
+namespace OrderManagement.Application.Orders.Commands;
+
+public sealed class CancelOrderCommandHandler
+{
+	public void Handle(
+		CancelOrderCommand command,
+		Order order)
+	{
+		if (order.Id != command.OrderId)
+			throw new InvalidOperationException("Order does not match the command.");
+
+		order.Cancel();
+	}
+}

@@ -7,7 +7,7 @@ namespace OrderManagement.Domain.Entities.Orders;
 public class Order
 {
 	private readonly List<OrderItem> _items = new();
-	private readonly List<object> _domainEvents = new();
+	private readonly List<IDomainEvent> _domainEvents = new();
 
 	public Guid Id { get; private set; }
 
@@ -20,7 +20,7 @@ public class Order
 	public IReadOnlyCollection<OrderItem> Items =>
 		_items.AsReadOnly();
 
-	public IReadOnlyCollection<object> DomainEvents =>
+	public IReadOnlyCollection<IDomainEvent> DomainEvents =>
 		_domainEvents.AsReadOnly();
 
 	public decimal TotalAmount =>
