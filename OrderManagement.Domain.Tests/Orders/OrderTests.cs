@@ -27,6 +27,8 @@ public class OrderTests
 			customerId,
 			CreateAddress());
 
+		//haaa haaa
+		
 		// Assert
 		Assert.NotEqual(Guid.Empty, order.Id);
 		Assert.Equal(customerId, order.CustomerId);
