@@ -1,3 +1,59 @@
-@Ordering.API_HostAddress = http://localhost:5230
+@baseUrl = http://localhost:5230
+@customerId = 6f9619ff-8b86-d011-b42d-00cf4fc964ff
+@productId = 11111111-1111-1111-1111-111111111111
+
+# @name createOrder
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": "{{customerId}}",
+  "currency": "EUR",
+  "shippingAddress": {
+    "country": "Germany",
+    "city": "Berlin",
+    "street": "Main Street 1",
+    "postalCode": "10115"
+  }
+}
+
+###
+
+@orderId = {{createOrder.response.body.$.orderId}}
+
+POST {{baseUrl}}/api/orders/{{orderId}}/items
+Content-Type: application/json
+
+{
+  "productId": "{{productId}}",
+  "unitPrice": 100,
+  "currency": "EUR",
+  "quantity": 2
+}
+
+###
+
+DELETE {{baseUrl}}/api/orders/{{orderId}}/items/{{productId}}
+
+###
+
+POST {{baseUrl}}/api/orders/{{orderId}}/place
+Content-Type: application/json
+
+{
+  "couponCode": "SUMMER10"
+}
+
+###
+
+GET {{baseUrl}}/api/orders/{{orderId}}
+
+###
+
+GET {{baseUrl}}/api/orders?status=Placed&page=1&pageSize=20
+
+###
+
+POST {{baseUrl}}/api/orders/{{orderId}}/cancel
 
 ###
