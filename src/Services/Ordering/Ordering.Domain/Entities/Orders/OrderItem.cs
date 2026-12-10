@@ -29,7 +29,7 @@ public class OrderItem : Entity<Guid>
 
 		EnsurePositive(quantity);
 
-		Id = Guid.NewGuid();
+		Id = Guid.CreateVersion7();
 		ProductId = productId;
 		UnitPrice = unitPrice
 			?? throw new ArgumentNullException(nameof(unitPrice));

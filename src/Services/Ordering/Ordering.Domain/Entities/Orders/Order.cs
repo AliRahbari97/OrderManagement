@@ -57,7 +57,7 @@ public class Order : AggregateRoot<Guid>
 			?? throw new ArgumentNullException(
 				nameof(shippingAddress));
 
-		Id = Guid.NewGuid();
+		Id = Guid.CreateVersion7();
 		CustomerId = customerId;
 		Currency = Money.Zero(currency).Currency;
 		Status = OrderStatus.Draft;

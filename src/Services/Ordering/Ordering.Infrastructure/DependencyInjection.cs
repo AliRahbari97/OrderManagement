@@ -1,0 +1,31 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Ordering.Application.Interfaces;
+using Ordering.Infrastructure.Persistence;
+using Ordering.Infrastructure.Persistence.Repositories;
+
+namespace Ordering.Infrastructure;
+
+public static class DependencyInjection
+{
+	public const string ConnectionStringName = "OrderingDb";
+
+	public static IServiceCollection AddOrderingInfrastructure(
+		this IServiceCollection services,
+		IConfiguration configuration)
+	{
+		var connectionString = configuration.GetConnectionString(ConnectionStringName)
+			?? throw new InvalidOperationException(
+				$"Connection string '{ConnectionStringName}' is not configured.");
+
+		services.AddDbContext<OrderingDbContext>(options =>
+			OrderingDbContextOptions.Configure(
+				options,
+				connectionString));
+
+		services.AddScoped<IUnitOfWork, UnitOfWork>();
+		services.AddScoped<IOrderRepository, OrderRepository>();
+
+		return services;
+	}
+}
