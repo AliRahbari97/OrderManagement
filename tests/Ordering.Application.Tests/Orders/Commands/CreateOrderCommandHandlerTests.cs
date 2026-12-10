@@ -26,7 +26,7 @@ public class CreateOrderCommandHandlerTests
 		Assert.Equal(orderId, order.Id);
 		Assert.Equal(customerId, order.CustomerId);
 		Assert.Equal("EUR", order.Currency);
-		Assert.Equal(OrderStatus.Pending, order.Status);
+		Assert.Equal(OrderStatus.Draft, order.Status);
 		Assert.Equal("Iran", order.ShippingAddress.Country);
 		Assert.Equal("Tehran", order.ShippingAddress.City);
 		Assert.Equal("Valiasr Street", order.ShippingAddress.Street);

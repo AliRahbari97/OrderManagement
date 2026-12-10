@@ -2,7 +2,9 @@ namespace Ordering.Domain.Enums;
 
 public enum OrderStatus
 {
-	Pending = 1,
-	Confirmed = 2,
-	Cancelled = 3
+	Draft = 1,
+	Placed = 2,
+	Confirmed = 3,
+	Rejected = 4,
+	Cancelled = 5
 }

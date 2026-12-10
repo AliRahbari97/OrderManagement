@@ -27,15 +27,27 @@ public class OrderItem : Entity<Guid>
 				"ProductId is required.",
 				nameof(productId));
 
-		if (quantity <= 0)
-			throw new ArgumentException(
-				"Quantity must be greater than zero.",
-				nameof(quantity));
+		EnsurePositive(quantity);
 
 		Id = Guid.NewGuid();
 		ProductId = productId;
 		UnitPrice = unitPrice
 			?? throw new ArgumentNullException(nameof(unitPrice));
 		Quantity = quantity;
+	}
+
+	internal void IncreaseQuantity(int quantity)
+	{
+		EnsurePositive(quantity);
+
+		Quantity += quantity;
+	}
+
+	private static void EnsurePositive(int quantity)
+	{
+		if (quantity <= 0)
+			throw new ArgumentException(
+				"Quantity must be greater than zero.",
+				nameof(quantity));
 	}
 }

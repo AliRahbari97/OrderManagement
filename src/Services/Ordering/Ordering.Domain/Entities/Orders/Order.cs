@@ -17,6 +17,12 @@ public class Order : AggregateRoot<Guid>
 
 	public string Currency { get; private set; }
 
+	public string? CouponCode { get; private set; }
+
+	public AppliedDiscount? AppliedDiscount { get; private set; }
+
+	public string? RejectionReason { get; private set; }
+
 	public IReadOnlyCollection<OrderItem> Items =>
 		_items.AsReadOnly();
 
@@ -24,6 +30,12 @@ public class Order : AggregateRoot<Guid>
 		_items.Aggregate(
 			Money.Zero(Currency),
 			(sum, item) => sum + item.Total);
+
+	public Money Discount =>
+		AppliedDiscount?.Amount ?? Money.Zero(Currency);
+
+	public Money Total =>
+		Subtotal - Discount;
 
 	private Order()
 	{
@@ -48,7 +60,7 @@ public class Order : AggregateRoot<Guid>
 		Id = Guid.NewGuid();
 		CustomerId = customerId;
 		Currency = Money.Zero(currency).Currency;
-		Status = OrderStatus.Pending;
+		Status = OrderStatus.Draft;
 	}
 
 	public static Order Create(
@@ -67,23 +79,35 @@ public class Order : AggregateRoot<Guid>
 		Money unitPrice,
 		int quantity)
 	{
-		EnsurePending();
+		EnsureDraft();
 
 		if (unitPrice.Currency != Currency)
 			throw new DomainException(
 				$"Order currency is {Currency} but the item is priced in {unitPrice.Currency}.");
 
-		var item = new OrderItem(
-			productId,
-			unitPrice,
-			quantity);
+		var existingItem = _items.FirstOrDefault(
+			x => x.ProductId == productId);
 
-		_items.Add(item);
+		if (existingItem is null)
+		{
+			_items.Add(new OrderItem(
+				productId,
+				unitPrice,
+				quantity));
+
+			return;
+		}
+
+		if (existingItem.UnitPrice != unitPrice)
+			throw new DomainException(
+				"Product is already in the order with a different unit price.");
+
+		existingItem.IncreaseQuantity(quantity);
 	}
 
 	public void RemoveItem(Guid productId)
 	{
-		EnsurePending();
+		EnsureDraft();
 
 		var item = _items.FirstOrDefault(
 			x => x.ProductId == productId);
@@ -95,20 +119,71 @@ public class Order : AggregateRoot<Guid>
 		_items.Remove(item);
 	}
 
-	public void Confirm()
+	public void Place(string? couponCode)
 	{
-		if (Status != OrderStatus.Pending)
-			throw new DomainException(
-				"Only pending orders can be confirmed.");
+		EnsureDraft();
 
 		if (_items.Count == 0)
 			throw new DomainException(
 				"An order must contain at least one item.");
 
+		CouponCode = CouponCodeFormat.Normalize(couponCode);
+		Status = OrderStatus.Placed;
+
+		RaiseDomainEvent(
+			new OrderPlacedDomainEvent(Id));
+	}
+
+	public void ApplyDiscount(AppliedDiscount discount)
+	{
+		ArgumentNullException.ThrowIfNull(discount);
+
+		if (Status == OrderStatus.Cancelled)
+			return;
+
+		if (Status == OrderStatus.Confirmed && discount == AppliedDiscount)
+			return;
+
+		if (Status != OrderStatus.Placed)
+			throw new DomainException(
+				"A discount can only be applied to a placed order.");
+
+		if (discount.Amount.Currency != Currency)
+			throw new DomainException(
+				$"Order currency is {Currency} but the discount is in {discount.Amount.Currency}.");
+
+		if (discount.Amount.IsGreaterThan(Subtotal))
+			throw new DomainException(
+				"Discount cannot be greater than the order subtotal.");
+
+		AppliedDiscount = discount;
 		Status = OrderStatus.Confirmed;
 
 		RaiseDomainEvent(
 			new OrderConfirmedDomainEvent(Id));
+	}
+
+	public void RejectCoupon(string reason)
+	{
+		if (string.IsNullOrWhiteSpace(reason))
+			throw new ArgumentException(
+				"Reason is required.",
+				nameof(reason));
+
+		if (Status is OrderStatus.Cancelled or OrderStatus.Rejected)
+			return;
+
+		if (Status != OrderStatus.Placed)
+			throw new DomainException(
+				"Only a placed order can be rejected.");
+
+		RejectionReason = reason.Trim();
+		Status = OrderStatus.Rejected;
+
+		RaiseDomainEvent(
+			new OrderRejectedDomainEvent(
+				Id,
+				RejectionReason));
 	}
 
 	public void Cancel()
@@ -116,10 +191,9 @@ public class Order : AggregateRoot<Guid>
 		if (Status == OrderStatus.Cancelled)
 			return;
 
-		if (Status != OrderStatus.Pending &&
-			Status != OrderStatus.Confirmed)
+		if (Status == OrderStatus.Rejected)
 			throw new DomainException(
-				"Order cannot be cancelled.");
+				"A rejected order cannot be cancelled.");
 
 		Status = OrderStatus.Cancelled;
 
@@ -127,10 +201,10 @@ public class Order : AggregateRoot<Guid>
 			new OrderCancelledDomainEvent(Id));
 	}
 
-	private void EnsurePending()
+	private void EnsureDraft()
 	{
-		if (Status != OrderStatus.Pending)
+		if (Status != OrderStatus.Draft)
 			throw new DomainException(
-				"Only pending orders can be modified.");
+				"Only draft orders can be modified.");
 	}
 }

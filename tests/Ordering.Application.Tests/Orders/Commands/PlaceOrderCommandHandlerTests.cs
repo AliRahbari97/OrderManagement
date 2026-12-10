@@ -6,35 +6,40 @@ using Ordering.Domain.Events;
 
 namespace Ordering.Application.Tests.Orders.Commands;
 
-public class ConfirmOrderCommandHandlerTests
+public class PlaceOrderCommandHandlerTests
 {
 	private readonly FakeOrderRepository _repository = new();
 
 	[Fact]
-	public async Task Handle_ShouldConfirmOrder()
+	public async Task Handle_ShouldPlaceOrder()
 	{
 		var order = OrderTestData.CreateOrder(_repository);
 
 		order.AddItem(
 			Guid.NewGuid(),
 			OrderTestData.Euros(100m),
-			2);
+			1);
 
-		var handler = new ConfirmOrderCommandHandler(_repository);
+		var handler = new PlaceOrderCommandHandler(_repository);
 
-		await handler.Handle(new ConfirmOrderCommand(order.Id));
+		await handler.Handle(new PlaceOrderCommand(
+			order.Id,
+			"summer10"));
 
-		Assert.Equal(OrderStatus.Confirmed, order.Status);
-		Assert.IsType<OrderConfirmedDomainEvent>(Assert.Single(order.DomainEvents));
+		Assert.Equal(OrderStatus.Placed, order.Status);
+		Assert.Equal("SUMMER10", order.CouponCode);
+		Assert.IsType<OrderPlacedDomainEvent>(Assert.Single(order.DomainEvents));
 		Assert.Equal(1, _repository.SaveCount);
 	}
 
 	[Fact]
 	public async Task Handle_ShouldThrow_WhenOrderDoesNotExist()
 	{
-		var handler = new ConfirmOrderCommandHandler(_repository);
+		var handler = new PlaceOrderCommandHandler(_repository);
 
 		await Assert.ThrowsAsync<OrderNotFoundException>(
-			() => handler.Handle(new ConfirmOrderCommand(Guid.NewGuid())));
+			() => handler.Handle(new PlaceOrderCommand(
+				Guid.NewGuid(),
+				null)));
 	}
 }

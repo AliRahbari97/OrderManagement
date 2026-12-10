@@ -32,4 +32,20 @@ public static class OrderTestData
 
 		return order;
 	}
+
+	public static Order CreatePlacedOrder(
+		FakeOrderRepository repository,
+		string? couponCode = null)
+	{
+		var order = CreateOrder(repository);
+
+		order.AddItem(
+			Guid.NewGuid(),
+			Euros(100m),
+			1);
+
+		order.Place(couponCode);
+
+		return order;
+	}
 }
