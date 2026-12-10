@@ -15,6 +15,7 @@ public class CreateOrderCommandHandlerTests
 
 		var orderId = await handler.Handle(new CreateOrderCommand(
 			customerId,
+			"EUR",
 			"Iran",
 			"Tehran",
 			"Valiasr Street",
@@ -24,6 +25,7 @@ public class CreateOrderCommandHandlerTests
 
 		Assert.Equal(orderId, order.Id);
 		Assert.Equal(customerId, order.CustomerId);
+		Assert.Equal("EUR", order.Currency);
 		Assert.Equal(OrderStatus.Pending, order.Status);
 		Assert.Equal("Iran", order.ShippingAddress.Country);
 		Assert.Equal("Tehran", order.ShippingAddress.City);

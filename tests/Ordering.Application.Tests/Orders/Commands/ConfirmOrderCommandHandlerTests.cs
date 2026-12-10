@@ -17,7 +17,7 @@ public class ConfirmOrderCommandHandlerTests
 
 		order.AddItem(
 			Guid.NewGuid(),
-			100m,
+			OrderTestData.Euros(100m),
 			2);
 
 		var handler = new ConfirmOrderCommandHandler(_repository);

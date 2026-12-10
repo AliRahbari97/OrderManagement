@@ -1,3 +1,4 @@
+using BuildingBlocks.Domain;
 using Ordering.Application.Interfaces;
 
 namespace Ordering.Application.Orders.Commands;
@@ -22,7 +23,9 @@ public sealed class AddOrderItemCommandHandler
 
 		order.AddItem(
 			command.ProductId,
-			command.UnitPrice,
+			Money.Create(
+				command.UnitPrice,
+				command.Currency),
 			command.Quantity);
 
 		await _orderRepository.SaveAsync(

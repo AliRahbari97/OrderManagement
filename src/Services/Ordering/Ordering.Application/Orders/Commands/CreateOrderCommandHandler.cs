@@ -26,7 +26,8 @@ public sealed class CreateOrderCommandHandler
 
 		var order = Order.Create(
 			command.CustomerId,
-			address);
+			address,
+			command.Currency);
 
 		await _orderRepository.AddAsync(
 			order,

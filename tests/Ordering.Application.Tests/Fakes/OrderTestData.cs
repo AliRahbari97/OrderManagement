@@ -1,3 +1,4 @@
+using BuildingBlocks.Domain;
 using Ordering.Domain.Entities.Orders;
 using Ordering.Domain.ValueObjects;
 
@@ -5,6 +6,11 @@ namespace Ordering.Application.Tests.Fakes;
 
 public static class OrderTestData
 {
+	public static Money Euros(decimal amount)
+	{
+		return Money.Create(amount, "EUR");
+	}
+
 	public static Address CreateAddress()
 	{
 		return Address.Create(
@@ -19,7 +25,8 @@ public static class OrderTestData
 	{
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		repository.Orders.Add(order);
 

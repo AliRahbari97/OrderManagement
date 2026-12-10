@@ -1,15 +1,13 @@
-﻿using Ordering.Domain.Enums;
+using BuildingBlocks.Domain;
+using Ordering.Domain.Enums;
 using Ordering.Domain.Events;
 using Ordering.Domain.ValueObjects;
 
 namespace Ordering.Domain.Entities.Orders;
 
-public class Order
+public class Order : AggregateRoot<Guid>
 {
 	private readonly List<OrderItem> _items = new();
-	private readonly List<IDomainEvent> _domainEvents = new();
-
-	public Guid Id { get; private set; }
 
 	public Guid CustomerId { get; private set; }
 
@@ -17,22 +15,26 @@ public class Order
 
 	public Address ShippingAddress { get; private set; }
 
+	public string Currency { get; private set; }
+
 	public IReadOnlyCollection<OrderItem> Items =>
 		_items.AsReadOnly();
 
-	public IReadOnlyCollection<IDomainEvent> DomainEvents =>
-		_domainEvents.AsReadOnly();
-
-	public decimal TotalAmount =>
-		_items.Sum(x => x.Total);
+	public Money Subtotal =>
+		_items.Aggregate(
+			Money.Zero(Currency),
+			(sum, item) => sum + item.Total);
 
 	private Order()
 	{
+		ShippingAddress = null!;
+		Currency = null!;
 	}
 
 	private Order(
 		Guid customerId,
-		Address shippingAddress)
+		Address shippingAddress,
+		string currency)
 	{
 		if (customerId == Guid.Empty)
 			throw new ArgumentException(
@@ -45,26 +47,31 @@ public class Order
 
 		Id = Guid.NewGuid();
 		CustomerId = customerId;
+		Currency = Money.Zero(currency).Currency;
 		Status = OrderStatus.Pending;
 	}
 
 	public static Order Create(
 		Guid customerId,
-		Address shippingAddress)
+		Address shippingAddress,
+		string currency)
 	{
 		return new Order(
 			customerId,
-			shippingAddress);
+			shippingAddress,
+			currency);
 	}
 
 	public void AddItem(
 		Guid productId,
-		decimal unitPrice,
+		Money unitPrice,
 		int quantity)
 	{
-		if (Status != OrderStatus.Pending)
-			throw new InvalidOperationException(
-				"Only pending orders can be modified.");
+		EnsurePending();
+
+		if (unitPrice.Currency != Currency)
+			throw new DomainException(
+				$"Order currency is {Currency} but the item is priced in {unitPrice.Currency}.");
 
 		var item = new OrderItem(
 			productId,
@@ -76,15 +83,13 @@ public class Order
 
 	public void RemoveItem(Guid productId)
 	{
-		if (Status != OrderStatus.Pending)
-			throw new InvalidOperationException(
-				"Only pending orders can be modified.");
+		EnsurePending();
 
 		var item = _items.FirstOrDefault(
 			x => x.ProductId == productId);
 
 		if (item is null)
-			throw new InvalidOperationException(
+			throw new DomainException(
 				"Product does not exist in the order.");
 
 		_items.Remove(item);
@@ -93,16 +98,16 @@ public class Order
 	public void Confirm()
 	{
 		if (Status != OrderStatus.Pending)
-			throw new InvalidOperationException(
+			throw new DomainException(
 				"Only pending orders can be confirmed.");
 
 		if (_items.Count == 0)
-			throw new InvalidOperationException(
+			throw new DomainException(
 				"An order must contain at least one item.");
 
 		Status = OrderStatus.Confirmed;
 
-		_domainEvents.Add(
+		RaiseDomainEvent(
 			new OrderConfirmedDomainEvent(Id));
 	}
 
@@ -113,12 +118,19 @@ public class Order
 
 		if (Status != OrderStatus.Pending &&
 			Status != OrderStatus.Confirmed)
-			throw new InvalidOperationException(
+			throw new DomainException(
 				"Order cannot be cancelled.");
 
 		Status = OrderStatus.Cancelled;
 
-		_domainEvents.Add(
+		RaiseDomainEvent(
 			new OrderCancelledDomainEvent(Id));
+	}
+
+	private void EnsurePending()
+	{
+		if (Status != OrderStatus.Pending)
+			throw new DomainException(
+				"Only pending orders can be modified.");
 	}
 }

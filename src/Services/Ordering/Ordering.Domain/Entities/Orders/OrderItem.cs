@@ -1,35 +1,31 @@
-﻿namespace Ordering.Domain.Entities.Orders;
+using BuildingBlocks.Domain;
 
-public class OrderItem
+namespace Ordering.Domain.Entities.Orders;
+
+public class OrderItem : Entity<Guid>
 {
-	public Guid Id { get; private set; }
-
 	public Guid ProductId { get; private set; }
 
-	public decimal UnitPrice { get; private set; }
+	public Money UnitPrice { get; private set; }
 
 	public int Quantity { get; private set; }
 
-	public decimal Total => UnitPrice * Quantity;
+	public Money Total => UnitPrice * Quantity;
 
 	private OrderItem()
 	{
+		UnitPrice = null!;
 	}
 
 	internal OrderItem(
 		Guid productId,
-		decimal unitPrice,
+		Money unitPrice,
 		int quantity)
 	{
 		if (productId == Guid.Empty)
 			throw new ArgumentException(
 				"ProductId is required.",
 				nameof(productId));
-
-		if (unitPrice < 0)
-			throw new ArgumentException(
-				"Unit price cannot be negative.",
-				nameof(unitPrice));
 
 		if (quantity <= 0)
 			throw new ArgumentException(
@@ -38,9 +34,8 @@ public class OrderItem
 
 		Id = Guid.NewGuid();
 		ProductId = productId;
-		UnitPrice = unitPrice;
+		UnitPrice = unitPrice
+			?? throw new ArgumentNullException(nameof(unitPrice));
 		Quantity = quantity;
 	}
-
-
 }

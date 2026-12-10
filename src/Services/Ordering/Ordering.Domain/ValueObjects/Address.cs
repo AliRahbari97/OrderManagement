@@ -1,6 +1,8 @@
-﻿namespace Ordering.Domain.ValueObjects;
+using BuildingBlocks.Domain;
 
-public sealed class Address : IEquatable<Address>
+namespace Ordering.Domain.ValueObjects;
+
+public sealed class Address : ValueObject
 {
 	public string Country { get; private set; }
 
@@ -63,42 +65,11 @@ public sealed class Address : IEquatable<Address>
 			postalCode);
 	}
 
-	public bool Equals(Address? other)
+	protected override IEnumerable<object?> GetEqualityComponents()
 	{
-		if (other is null)
-			return false;
-
-		return Country == other.Country &&
-			   City == other.City &&
-			   Street == other.Street &&
-			   PostalCode == other.PostalCode;
-	}
-
-	public override bool Equals(object? obj)
-	{
-		return Equals(obj as Address);
-	}
-
-	public override int GetHashCode()
-	{
-		return HashCode.Combine(
-			Country,
-			City,
-			Street,
-			PostalCode);
-	}
-
-	public static bool operator ==(
-		Address? left,
-		Address? right)
-	{
-		return Equals(left, right);
-	}
-
-	public static bool operator !=(
-		Address? left,
-		Address? right)
-	{
-		return !Equals(left, right);
+		yield return Country;
+		yield return City;
+		yield return Street;
+		yield return PostalCode;
 	}
 }

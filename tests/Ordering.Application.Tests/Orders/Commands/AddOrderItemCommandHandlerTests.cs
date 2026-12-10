@@ -19,14 +19,15 @@ public class AddOrderItemCommandHandlerTests
 			order.Id,
 			productId,
 			100m,
+			"EUR",
 			2));
 
 		var item = Assert.Single(order.Items);
 
 		Assert.Equal(productId, item.ProductId);
-		Assert.Equal(100m, item.UnitPrice);
+		Assert.Equal(OrderTestData.Euros(100m), item.UnitPrice);
 		Assert.Equal(2, item.Quantity);
-		Assert.Equal(200m, order.TotalAmount);
+		Assert.Equal(OrderTestData.Euros(200m), order.Subtotal);
 		Assert.Equal(1, _repository.SaveCount);
 	}
 
@@ -40,6 +41,7 @@ public class AddOrderItemCommandHandlerTests
 				Guid.NewGuid(),
 				Guid.NewGuid(),
 				100m,
+				"EUR",
 				2)));
 
 		Assert.Equal(0, _repository.SaveCount);

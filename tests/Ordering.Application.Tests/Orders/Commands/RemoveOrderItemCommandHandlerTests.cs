@@ -16,7 +16,7 @@ public class RemoveOrderItemCommandHandlerTests
 
 		order.AddItem(
 			productId,
-			100m,
+			OrderTestData.Euros(100m),
 			2);
 
 		var handler = new RemoveOrderItemCommandHandler(_repository);

@@ -1,4 +1,5 @@
-﻿using Ordering.Domain.Entities.Orders;
+using BuildingBlocks.Domain;
+using Ordering.Domain.Entities.Orders;
 using Ordering.Domain.Enums;
 using Ordering.Domain.Events;
 using Ordering.Domain.ValueObjects;
@@ -7,6 +8,11 @@ namespace Ordering.Domain.Tests.Orders;
 
 public class OrderTests
 {
+	private static Money Euros(decimal amount)
+	{
+		return Money.Create(amount, "EUR");
+	}
+
 	private static Address CreateAddress()
 	{
 		return Address.Create(
@@ -25,14 +31,15 @@ public class OrderTests
 		// Act
 		var order = Order.Create(
 			customerId,
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		// Assert
 		Assert.NotEqual(Guid.Empty, order.Id);
 		Assert.Equal(customerId, order.CustomerId);
 		Assert.Equal(OrderStatus.Pending, order.Status);
 		Assert.Empty(order.Items);
-		Assert.Equal(0m, order.TotalAmount);
+		Assert.Equal(Euros(0m), order.Subtotal);
 		Assert.Empty(order.DomainEvents);
 	}
 	[Fact]
@@ -42,7 +49,8 @@ public class OrderTests
 		Assert.Throws<ArgumentException>(
 			() => Order.Create(
 				Guid.Empty,
-				CreateAddress()));
+				CreateAddress(),
+				"EUR"));
 	}
 
 	[Fact]
@@ -51,24 +59,25 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		var productId = Guid.NewGuid();
 
 		// Act
 		order.AddItem(
 			productId,
-			100m,
+			Euros(100m),
 			2);
 
 		// Assert
 		var item = Assert.Single(order.Items);
 
 		Assert.Equal(productId, item.ProductId);
-		Assert.Equal(100m, item.UnitPrice);
+		Assert.Equal(Euros(100m), item.UnitPrice);
 		Assert.Equal(2, item.Quantity);
-		Assert.Equal(200m, item.Total);
-		Assert.Equal(200m, order.TotalAmount);
+		Assert.Equal(Euros(200m), item.Total);
+		Assert.Equal(Euros(200m), order.Subtotal);
 	}
 
 	[Fact]
@@ -77,13 +86,14 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		// Act & Assert
 		Assert.Throws<ArgumentException>(
 			() => order.AddItem(
 				Guid.Empty,
-				100m,
+				Euros(100m),
 				1));
 	}
 
@@ -93,13 +103,14 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		// Act & Assert
 		Assert.Throws<ArgumentException>(
 			() => order.AddItem(
 				Guid.NewGuid(),
-				-10m,
+				Euros(-10m),
 				1));
 	}
 
@@ -109,13 +120,14 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		// Act & Assert
 		Assert.Throws<ArgumentException>(
 			() => order.AddItem(
 				Guid.NewGuid(),
-				100m,
+				Euros(100m),
 				0));
 	}
 
@@ -125,13 +137,14 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		// Act & Assert
 		Assert.Throws<ArgumentException>(
 			() => order.AddItem(
 				Guid.NewGuid(),
-				100m,
+				Euros(100m),
 				-1));
 	}
 
@@ -141,13 +154,14 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		var productId = Guid.NewGuid();
 
 		order.AddItem(
 			productId,
-			100m,
+			Euros(100m),
 			2);
 
 		// Act
@@ -155,7 +169,7 @@ public class OrderTests
 
 		// Assert
 		Assert.Empty(order.Items);
-		Assert.Equal(0m, order.TotalAmount);
+		Assert.Equal(Euros(0m), order.Subtotal);
 	}
 
 	[Fact]
@@ -164,10 +178,11 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		// Act & Assert
-		Assert.Throws<InvalidOperationException>(
+		Assert.Throws<DomainException>(
 			() => order.RemoveItem(Guid.NewGuid()));
 	}
 
@@ -177,10 +192,11 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		// Act & Assert
-		Assert.Throws<InvalidOperationException>(
+		Assert.Throws<DomainException>(
 			() => order.Confirm());
 
 		Assert.Empty(order.DomainEvents);
@@ -192,11 +208,12 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		order.AddItem(
 			Guid.NewGuid(),
-			100m,
+			Euros(100m),
 			1);
 
 		// Act
@@ -214,11 +231,12 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		order.AddItem(
 			Guid.NewGuid(),
-			100m,
+			Euros(100m),
 			1);
 
 		// Act
@@ -243,17 +261,18 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		order.AddItem(
 			Guid.NewGuid(),
-			100m,
+			Euros(100m),
 			1);
 
 		order.Confirm();
 
 		// Act & Assert
-		Assert.Throws<InvalidOperationException>(
+		Assert.Throws<DomainException>(
 			() => order.Confirm());
 
 		Assert.Single(order.DomainEvents);
@@ -265,20 +284,21 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		order.AddItem(
 			Guid.NewGuid(),
-			100m,
+			Euros(100m),
 			1);
 
 		order.Confirm();
 
 		// Act & Assert
-		Assert.Throws<InvalidOperationException>(
+		Assert.Throws<DomainException>(
 			() => order.AddItem(
 				Guid.NewGuid(),
-				200m,
+				Euros(200m),
 				1));
 	}
 
@@ -288,19 +308,20 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		var productId = Guid.NewGuid();
 
 		order.AddItem(
 			productId,
-			100m,
+			Euros(100m),
 			1);
 
 		order.Confirm();
 
 		// Act & Assert
-		Assert.Throws<InvalidOperationException>(
+		Assert.Throws<DomainException>(
 			() => order.RemoveItem(productId));
 	}
 
@@ -310,7 +331,8 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		// Act
 		order.Cancel();
@@ -327,7 +349,8 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		// Act
 		order.Cancel();
@@ -351,11 +374,12 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		order.AddItem(
 			Guid.NewGuid(),
-			100m,
+			Euros(100m),
 			1);
 
 		order.Confirm();
@@ -375,11 +399,12 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		order.AddItem(
 			Guid.NewGuid(),
-			100m,
+			Euros(100m),
 			1);
 
 		order.Confirm();
@@ -407,7 +432,8 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		order.Cancel();
 
@@ -428,15 +454,16 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		order.Cancel();
 
 		// Act & Assert
-		Assert.Throws<InvalidOperationException>(
+		Assert.Throws<DomainException>(
 			() => order.AddItem(
 				Guid.NewGuid(),
-				100m,
+				Euros(100m),
 				1));
 	}
 
@@ -446,19 +473,20 @@ public class OrderTests
 		// Arrange
 		var order = Order.Create(
 			Guid.NewGuid(),
-			CreateAddress());
+			CreateAddress(),
+			"EUR");
 
 		var productId = Guid.NewGuid();
 
 		order.AddItem(
 			productId,
-			100m,
+			Euros(100m),
 			1);
 
 		order.Cancel();
 
 		// Act & Assert
-		Assert.Throws<InvalidOperationException>(
+		Assert.Throws<DomainException>(
 			() => order.RemoveItem(productId));
 	}
 }
