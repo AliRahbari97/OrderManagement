@@ -28,7 +28,6 @@ public class AddOrderItemCommandHandlerTests
 		Assert.Equal(OrderTestData.Euros(100m), item.UnitPrice);
 		Assert.Equal(2, item.Quantity);
 		Assert.Equal(OrderTestData.Euros(200m), order.Subtotal);
-		Assert.Equal(1, _repository.SaveCount);
 	}
 
 	[Fact]
@@ -44,6 +43,5 @@ public class AddOrderItemCommandHandlerTests
 				"EUR",
 				2)));
 
-		Assert.Equal(0, _repository.SaveCount);
 	}
 }

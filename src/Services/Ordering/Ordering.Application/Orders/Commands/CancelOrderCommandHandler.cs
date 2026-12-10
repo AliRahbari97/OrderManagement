@@ -1,8 +1,9 @@
+using Ordering.Application.Abstractions;
 using Ordering.Application.Interfaces;
 
 namespace Ordering.Application.Orders.Commands;
 
-public sealed class CancelOrderCommandHandler
+public sealed class CancelOrderCommandHandler : ICommandHandler<CancelOrderCommand>
 {
 	private readonly IOrderRepository _orderRepository;
 
@@ -21,9 +22,5 @@ public sealed class CancelOrderCommandHandler
 			cancellationToken);
 
 		order.Cancel();
-
-		await _orderRepository.SaveAsync(
-			order,
-			cancellationToken);
 	}
 }

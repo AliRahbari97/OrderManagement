@@ -1,8 +1,9 @@
+using Ordering.Application.Abstractions;
 using Ordering.Application.Interfaces;
 
 namespace Ordering.Application.Orders.Commands;
 
-public sealed class RemoveOrderItemCommandHandler
+public sealed class RemoveOrderItemCommandHandler : ICommandHandler<RemoveOrderItemCommand>
 {
 	private readonly IOrderRepository _orderRepository;
 
@@ -21,9 +22,5 @@ public sealed class RemoveOrderItemCommandHandler
 			cancellationToken);
 
 		order.RemoveItem(command.ProductId);
-
-		await _orderRepository.SaveAsync(
-			order,
-			cancellationToken);
 	}
 }

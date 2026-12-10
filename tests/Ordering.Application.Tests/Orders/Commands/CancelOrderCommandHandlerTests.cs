@@ -20,7 +20,6 @@ public class CancelOrderCommandHandlerTests
 
 		Assert.Equal(OrderStatus.Cancelled, order.Status);
 		Assert.IsType<OrderCancelledDomainEvent>(Assert.Single(order.DomainEvents));
-		Assert.Equal(1, _repository.SaveCount);
 	}
 
 	[Fact]

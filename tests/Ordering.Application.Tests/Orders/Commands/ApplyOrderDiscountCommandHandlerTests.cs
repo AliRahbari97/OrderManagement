@@ -26,7 +26,6 @@ public class ApplyOrderDiscountCommandHandlerTests
 		Assert.Equal(OrderTestData.Euros(10m), order.Discount);
 		Assert.Equal(OrderTestData.Euros(90m), order.Total);
 		Assert.Equal("SUMMER10", order.AppliedDiscount!.CouponCode);
-		Assert.Equal(1, _repository.SaveCount);
 	}
 
 	[Fact]

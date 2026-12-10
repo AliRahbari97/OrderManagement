@@ -11,8 +11,4 @@ public interface IOrderRepository
 	Task AddAsync(
 		Order order,
 		CancellationToken cancellationToken = default);
-
-	Task SaveAsync(
-		Order order,
-		CancellationToken cancellationToken = default);
 }

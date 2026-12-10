@@ -29,7 +29,6 @@ public class PlaceOrderCommandHandlerTests
 		Assert.Equal(OrderStatus.Placed, order.Status);
 		Assert.Equal("SUMMER10", order.CouponCode);
 		Assert.IsType<OrderPlacedDomainEvent>(Assert.Single(order.DomainEvents));
-		Assert.Equal(1, _repository.SaveCount);
 	}
 
 	[Fact]

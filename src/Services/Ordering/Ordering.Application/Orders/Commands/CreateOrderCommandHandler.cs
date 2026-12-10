@@ -1,10 +1,11 @@
+using Ordering.Application.Abstractions;
 using Ordering.Application.Interfaces;
 using Ordering.Domain.Entities.Orders;
 using Ordering.Domain.ValueObjects;
 
 namespace Ordering.Application.Orders.Commands;
 
-public sealed class CreateOrderCommandHandler
+public sealed class CreateOrderCommandHandler : ICommandHandler<CreateOrderCommand, Guid>
 {
 	private readonly IOrderRepository _orderRepository;
 

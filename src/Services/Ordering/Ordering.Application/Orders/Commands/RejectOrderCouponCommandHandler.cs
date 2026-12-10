@@ -1,8 +1,9 @@
+using Ordering.Application.Abstractions;
 using Ordering.Application.Interfaces;
 
 namespace Ordering.Application.Orders.Commands;
 
-public sealed class RejectOrderCouponCommandHandler
+public sealed class RejectOrderCouponCommandHandler : ICommandHandler<RejectOrderCouponCommand>
 {
 	private readonly IOrderRepository _orderRepository;
 
@@ -21,9 +22,5 @@ public sealed class RejectOrderCouponCommandHandler
 			cancellationToken);
 
 		order.RejectCoupon(command.Reason);
-
-		await _orderRepository.SaveAsync(
-			order,
-			cancellationToken);
 	}
 }

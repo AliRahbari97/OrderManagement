@@ -21,7 +21,6 @@ public class RejectOrderCouponCommandHandlerTests
 
 		Assert.Equal(OrderStatus.Rejected, order.Status);
 		Assert.Equal("Coupon expired.", order.RejectionReason);
-		Assert.Equal(1, _repository.SaveCount);
 	}
 
 	[Fact]

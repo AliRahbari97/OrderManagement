@@ -1,10 +1,11 @@
 using BuildingBlocks.Domain;
+using Ordering.Application.Abstractions;
 using Ordering.Application.Interfaces;
 using Ordering.Domain.ValueObjects;
 
 namespace Ordering.Application.Orders.Commands;
 
-public sealed class ApplyOrderDiscountCommandHandler
+public sealed class ApplyOrderDiscountCommandHandler : ICommandHandler<ApplyOrderDiscountCommand>
 {
 	private readonly IOrderRepository _orderRepository;
 
@@ -30,9 +31,5 @@ public sealed class ApplyOrderDiscountCommandHandler
 			command.Description);
 
 		order.ApplyDiscount(discount);
-
-		await _orderRepository.SaveAsync(
-			order,
-			cancellationToken);
 	}
 }

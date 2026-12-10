@@ -1,9 +1,10 @@
 using BuildingBlocks.Domain;
+using Ordering.Application.Abstractions;
 using Ordering.Application.Interfaces;
 
 namespace Ordering.Application.Orders.Commands;
 
-public sealed class AddOrderItemCommandHandler
+public sealed class AddOrderItemCommandHandler : ICommandHandler<AddOrderItemCommand>
 {
 	private readonly IOrderRepository _orderRepository;
 
@@ -27,9 +28,5 @@ public sealed class AddOrderItemCommandHandler
 				command.UnitPrice,
 				command.Currency),
 			command.Quantity);
-
-		await _orderRepository.SaveAsync(
-			order,
-			cancellationToken);
 	}
 }

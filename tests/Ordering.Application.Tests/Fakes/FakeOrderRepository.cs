@@ -7,8 +7,6 @@ public class FakeOrderRepository : IOrderRepository
 {
 	public List<Order> Orders { get; } = new();
 
-	public int SaveCount { get; private set; }
-
 	public Task<Order?> GetByIdAsync(
 		Guid orderId,
 		CancellationToken cancellationToken = default)
@@ -23,15 +21,6 @@ public class FakeOrderRepository : IOrderRepository
 		CancellationToken cancellationToken = default)
 	{
 		Orders.Add(order);
-
-		return Task.CompletedTask;
-	}
-
-	public Task SaveAsync(
-		Order order,
-		CancellationToken cancellationToken = default)
-	{
-		SaveCount++;
 
 		return Task.CompletedTask;
 	}

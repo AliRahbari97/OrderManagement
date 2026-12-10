@@ -26,7 +26,6 @@ public class RemoveOrderItemCommandHandlerTests
 			productId));
 
 		Assert.Empty(order.Items);
-		Assert.Equal(1, _repository.SaveCount);
 	}
 
 	[Fact]
@@ -39,6 +38,5 @@ public class RemoveOrderItemCommandHandlerTests
 				Guid.NewGuid(),
 				Guid.NewGuid())));
 
-		Assert.Equal(0, _repository.SaveCount);
 	}
 }

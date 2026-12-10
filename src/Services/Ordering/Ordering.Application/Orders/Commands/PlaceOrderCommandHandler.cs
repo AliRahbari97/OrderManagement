@@ -1,8 +1,9 @@
+using Ordering.Application.Abstractions;
 using Ordering.Application.Interfaces;
 
 namespace Ordering.Application.Orders.Commands;
 
-public sealed class PlaceOrderCommandHandler
+public sealed class PlaceOrderCommandHandler : ICommandHandler<PlaceOrderCommand>
 {
 	private readonly IOrderRepository _orderRepository;
 
@@ -21,9 +22,5 @@ public sealed class PlaceOrderCommandHandler
 			cancellationToken);
 
 		order.Place(command.CouponCode);
-
-		await _orderRepository.SaveAsync(
-			order,
-			cancellationToken);
 	}
 }
