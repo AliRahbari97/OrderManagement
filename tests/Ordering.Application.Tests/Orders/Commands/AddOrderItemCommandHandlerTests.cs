@@ -1,69 +1,47 @@
-﻿using Ordering.Application.Orders.Commands;
-using Ordering.Domain.Entities.Orders;
-using Ordering.Domain.ValueObjects;
+using Ordering.Application.Exceptions;
+using Ordering.Application.Orders.Commands;
+using Ordering.Application.Tests.Fakes;
 
 namespace Ordering.Application.Tests.Orders.Commands;
 
 public class AddOrderItemCommandHandlerTests
 {
+	private readonly FakeOrderRepository _repository = new();
+
 	[Fact]
-	public void Handle_ShouldAddItemToOrder()
+	public async Task Handle_ShouldAddItemToOrder()
 	{
-		// Arrange
-		var order = Order.Create(
-			Guid.NewGuid(),
-			CreateAddress());
-
+		var order = OrderTestData.CreateOrder(_repository);
 		var productId = Guid.NewGuid();
+		var handler = new AddOrderItemCommandHandler(_repository);
 
-		var command = new AddOrderItemCommand(
+		await handler.Handle(new AddOrderItemCommand(
 			order.Id,
 			productId,
 			100m,
-			2);
+			2));
 
-		var handler = new AddOrderItemCommandHandler();
-
-		// Act
-		handler.Handle(command, order);
-
-		// Assert
 		var item = Assert.Single(order.Items);
 
 		Assert.Equal(productId, item.ProductId);
 		Assert.Equal(100m, item.UnitPrice);
 		Assert.Equal(2, item.Quantity);
-		Assert.Equal(200m, item.Total);
 		Assert.Equal(200m, order.TotalAmount);
+		Assert.Equal(1, _repository.SaveCount);
 	}
 
 	[Fact]
-	public void Handle_ShouldThrow_WhenOrderIdDoesNotMatch()
+	public async Task Handle_ShouldThrow_WhenOrderDoesNotExist()
 	{
-		// Arrange
-		var order = Order.Create(
-			Guid.NewGuid(),
-			CreateAddress());
+		var handler = new AddOrderItemCommandHandler(_repository);
 
-		var command = new AddOrderItemCommand(
-			Guid.NewGuid(),
-			Guid.NewGuid(),
-			100m,
-			2);
+		await Assert.ThrowsAsync<OrderNotFoundException>(
+			() => handler.Handle(new AddOrderItemCommand(
+				Guid.NewGuid(),
+				Guid.NewGuid(),
+				100m,
+				2)));
 
-		var handler = new AddOrderItemCommandHandler();
-
-		// Act & Assert
-		Assert.Throws<InvalidOperationException>(
-			() => handler.Handle(command, order));
-	}
-
-	private static Address CreateAddress()
-	{
-		return Address.Create(
-			"Germany",
-			"Berlin",
-			"Main Street 1",
-			"10115");
+		Assert.Equal(0, _repository.SaveCount);
 	}
 }

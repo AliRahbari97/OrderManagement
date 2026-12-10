@@ -1,4 +1,4 @@
-﻿using Ordering.Application.Interfaces;
+using Ordering.Application.Interfaces;
 using Ordering.Domain.Entities.Orders;
 using Ordering.Domain.ValueObjects;
 
@@ -14,8 +14,9 @@ public sealed class CreateOrderCommandHandler
 		_orderRepository = orderRepository;
 	}
 
-	public async Task<Order> Handle(
-		CreateOrderCommand command)
+	public async Task<Guid> Handle(
+		CreateOrderCommand command,
+		CancellationToken cancellationToken = default)
 	{
 		var address = Address.Create(
 			command.Country,
@@ -27,8 +28,10 @@ public sealed class CreateOrderCommandHandler
 			command.CustomerId,
 			address);
 
-		await _orderRepository.AddAsync(order);
+		await _orderRepository.AddAsync(
+			order,
+			cancellationToken);
 
-		return order;
+		return order.Id;
 	}
 }

@@ -1,89 +1,40 @@
-﻿using Ordering.Application.Orders.Commands;
-using Ordering.Domain.Entities.Orders;
+using Ordering.Application.Exceptions;
+using Ordering.Application.Orders.Commands;
+using Ordering.Application.Tests.Fakes;
 using Ordering.Domain.Enums;
 using Ordering.Domain.Events;
-using Ordering.Domain.ValueObjects;
 
 namespace Ordering.Application.Tests.Orders.Commands;
 
 public class ConfirmOrderCommandHandlerTests
 {
+	private readonly FakeOrderRepository _repository = new();
+
 	[Fact]
-	public void Handle_ShouldConfirmOrder()
+	public async Task Handle_ShouldConfirmOrder()
 	{
-		// Arrange
-		var order = Order.Create(
-			Guid.NewGuid(),
-			CreateAddress());
+		var order = OrderTestData.CreateOrder(_repository);
 
 		order.AddItem(
 			Guid.NewGuid(),
 			100m,
 			2);
 
-		var command = new ConfirmOrderCommand(order.Id);
+		var handler = new ConfirmOrderCommandHandler(_repository);
 
-		var handler = new ConfirmOrderCommandHandler();
+		await handler.Handle(new ConfirmOrderCommand(order.Id));
 
-		// Act
-		handler.Handle(command, order);
-
-		// Assert
 		Assert.Equal(OrderStatus.Confirmed, order.Status);
+		Assert.IsType<OrderConfirmedDomainEvent>(Assert.Single(order.DomainEvents));
+		Assert.Equal(1, _repository.SaveCount);
 	}
 
 	[Fact]
-	public void Handle_ShouldCreateConfirmedDomainEvent()
+	public async Task Handle_ShouldThrow_WhenOrderDoesNotExist()
 	{
-		// Arrange
-		var order = Order.Create(
-			Guid.NewGuid(),
-			CreateAddress());
+		var handler = new ConfirmOrderCommandHandler(_repository);
 
-		order.AddItem(
-			Guid.NewGuid(),
-			100m,
-			2);
-
-		var command = new ConfirmOrderCommand(order.Id);
-
-		var handler = new ConfirmOrderCommandHandler();
-
-		// Act
-		handler.Handle(command, order);
-
-		// Assert
-		var domainEvent = Assert.Single(order.DomainEvents);
-
-		var confirmedEvent =
-			Assert.IsType<OrderConfirmedDomainEvent>(domainEvent);
-
-		Assert.Equal(order.Id, confirmedEvent.OrderId);
-	}
-
-	[Fact]
-	public void Handle_ShouldThrow_WhenOrderIdDoesNotMatch()
-	{
-		// Arrange
-		var order = Order.Create(
-			Guid.NewGuid(),
-			CreateAddress());
-
-		var command = new ConfirmOrderCommand(Guid.NewGuid());
-
-		var handler = new ConfirmOrderCommandHandler();
-
-		// Act & Assert
-		Assert.Throws<InvalidOperationException>(
-			() => handler.Handle(command, order));
-	}
-
-	private static Address CreateAddress()
-	{
-		return Address.Create(
-			"Germany",
-			"Berlin",
-			"Main Street 1",
-			"10115");
+		await Assert.ThrowsAsync<OrderNotFoundException>(
+			() => handler.Handle(new ConfirmOrderCommand(Guid.NewGuid())));
 	}
 }

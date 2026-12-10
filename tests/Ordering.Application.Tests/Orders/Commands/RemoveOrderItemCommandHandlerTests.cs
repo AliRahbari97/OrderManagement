@@ -1,19 +1,17 @@
-﻿using Ordering.Application.Orders.Commands;
-using Ordering.Domain.Entities.Orders;
-using Ordering.Domain.ValueObjects;
+using Ordering.Application.Exceptions;
+using Ordering.Application.Orders.Commands;
+using Ordering.Application.Tests.Fakes;
 
 namespace Ordering.Application.Tests.Orders.Commands;
 
 public class RemoveOrderItemCommandHandlerTests
 {
-	[Fact]
-	public void Handle_ShouldRemoveItemFromOrder()
-	{
-		// Arrange
-		var order = Order.Create(
-			Guid.NewGuid(),
-			CreateAddress());
+	private readonly FakeOrderRepository _repository = new();
 
+	[Fact]
+	public async Task Handle_ShouldRemoveItemFromOrder()
+	{
+		var order = OrderTestData.CreateOrder(_repository);
 		var productId = Guid.NewGuid();
 
 		order.AddItem(
@@ -21,45 +19,26 @@ public class RemoveOrderItemCommandHandlerTests
 			100m,
 			2);
 
-		var command = new RemoveOrderItemCommand(
+		var handler = new RemoveOrderItemCommandHandler(_repository);
+
+		await handler.Handle(new RemoveOrderItemCommand(
 			order.Id,
-			productId);
+			productId));
 
-		var handler = new RemoveOrderItemCommandHandler();
-
-		// Act
-		handler.Handle(command, order);
-
-		// Assert
 		Assert.Empty(order.Items);
-		Assert.Equal(0m, order.TotalAmount);
+		Assert.Equal(1, _repository.SaveCount);
 	}
 
 	[Fact]
-	public void Handle_ShouldThrow_WhenOrderIdDoesNotMatch()
+	public async Task Handle_ShouldThrow_WhenOrderDoesNotExist()
 	{
-		// Arrange
-		var order = Order.Create(
-			Guid.NewGuid(),
-			CreateAddress());
+		var handler = new RemoveOrderItemCommandHandler(_repository);
 
-		var command = new RemoveOrderItemCommand(
-			Guid.NewGuid(),
-			Guid.NewGuid());
+		await Assert.ThrowsAsync<OrderNotFoundException>(
+			() => handler.Handle(new RemoveOrderItemCommand(
+				Guid.NewGuid(),
+				Guid.NewGuid())));
 
-		var handler = new RemoveOrderItemCommandHandler();
-
-		// Act & Assert
-		Assert.Throws<InvalidOperationException>(
-			() => handler.Handle(command, order));
-	}
-
-	private static Address CreateAddress()
-	{
-		return Address.Create(
-			"Germany",
-			"Berlin",
-			"Main Street 1",
-			"10115");
+		Assert.Equal(0, _repository.SaveCount);
 	}
 }

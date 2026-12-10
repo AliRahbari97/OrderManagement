@@ -1,79 +1,34 @@
-﻿using Ordering.Application.Orders.Commands;
-using Ordering.Domain.Entities.Orders;
+using Ordering.Application.Exceptions;
+using Ordering.Application.Orders.Commands;
+using Ordering.Application.Tests.Fakes;
 using Ordering.Domain.Enums;
 using Ordering.Domain.Events;
-using Ordering.Domain.ValueObjects;
 
 namespace Ordering.Application.Tests.Orders.Commands;
 
 public class CancelOrderCommandHandlerTests
 {
+	private readonly FakeOrderRepository _repository = new();
+
 	[Fact]
-	public void Handle_ShouldCancelOrder()
+	public async Task Handle_ShouldCancelOrder()
 	{
-		// Arrange
-		var order = Order.Create(
-			Guid.NewGuid(),
-			CreateAddress());
+		var order = OrderTestData.CreateOrder(_repository);
+		var handler = new CancelOrderCommandHandler(_repository);
 
-		var command = new CancelOrderCommand(order.Id);
+		await handler.Handle(new CancelOrderCommand(order.Id));
 
-		var handler = new CancelOrderCommandHandler();
-
-		// Act
-		handler.Handle(command, order);
-
-		// Assert
 		Assert.Equal(OrderStatus.Cancelled, order.Status);
+		Assert.IsType<OrderCancelledDomainEvent>(Assert.Single(order.DomainEvents));
+		Assert.Equal(1, _repository.SaveCount);
 	}
 
 	[Fact]
-	public void Handle_ShouldCreateCancelledDomainEvent()
+	public async Task Handle_ShouldThrow_WhenOrderDoesNotExist()
 	{
-		// Arrange
-		var order = Order.Create(
-			Guid.NewGuid(),
-			CreateAddress());
+		var handler = new CancelOrderCommandHandler(_repository);
 
-		var command = new CancelOrderCommand(order.Id);
-
-		var handler = new CancelOrderCommandHandler();
-
-		// Act
-		handler.Handle(command, order);
-
-		// Assert
-		var domainEvent = Assert.Single(order.DomainEvents);
-
-		var cancelledEvent =
-			Assert.IsType<OrderCancelledDomainEvent>(domainEvent);
-
-		Assert.Equal(order.Id, cancelledEvent.OrderId);
-	}
-
-	[Fact]
-	public void Handle_ShouldThrow_WhenOrderIdDoesNotMatch()
-	{
-		// Arrange
-		var order = Order.Create(
-			Guid.NewGuid(),
-			CreateAddress());
-
-		var command = new CancelOrderCommand(Guid.NewGuid());
-
-		var handler = new CancelOrderCommandHandler();
-
-		// Act & Assert
-		Assert.Throws<InvalidOperationException>(
-			() => handler.Handle(command, order));
-	}
-
-	private static Address CreateAddress()
-	{
-		return Address.Create(
-			"Germany",
-			"Berlin",
-			"Main Street 1",
-			"10115");
+		await Assert.ThrowsAsync<OrderNotFoundException>(
+			() => handler.Handle(new CancelOrderCommand(Guid.NewGuid())));
 	}
 }

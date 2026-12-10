@@ -1,4 +1,4 @@
-﻿using Ordering.Application.Interfaces;
+using Ordering.Application.Interfaces;
 
 namespace Ordering.Application.Orders.Commands;
 
@@ -13,18 +13,20 @@ public sealed class AddOrderItemCommandHandler
 	}
 
 	public async Task Handle(
-		AddOrderItemCommand command)
+		AddOrderItemCommand command,
+		CancellationToken cancellationToken = default)
 	{
-		var order = await _orderRepository.GetByIdAsync(command.OrderId);
-
-		if (order is null)
-			throw new InvalidOperationException("Order was not found.");
+		var order = await _orderRepository.GetRequiredAsync(
+			command.OrderId,
+			cancellationToken);
 
 		order.AddItem(
 			command.ProductId,
 			command.UnitPrice,
 			command.Quantity);
 
-		await _orderRepository.SaveAsync(order);
+		await _orderRepository.SaveAsync(
+			order,
+			cancellationToken);
 	}
 }
