@@ -1,8 +1,17 @@
 <Solution>
-  <Project Path="OrderManagement.API/OrderManagement.API.csproj" />
-  <Project Path="OrderManagement.Application.Tests/OrderManagement.Application.Tests.csproj" Id="52239d0e-4d9d-42f1-abe1-a3690a1dba27" />
-  <Project Path="OrderManagement.Application/OrderManagement.Application.csproj" />
-  <Project Path="OrderManagement.Domain.Tests/OrderManagement.Domain.Tests.csproj" />
-  <Project Path="OrderManagement.Domain/OrderManagement.Domain.csproj" />
-  <Project Path="OrderManagement.Infrastructure/OrderManagement.Infrastructure.csproj" />
+  <Folder Name="/src/" />
+  <Folder Name="/src/Services/" />
+  <Folder Name="/src/Services/Ordering/">
+    <Project Path="src/Services/Ordering/Ordering.API/Ordering.API.csproj" />
+    <Project Path="src/Services/Ordering/Ordering.Application/Ordering.Application.csproj" />
+    <Project Path="src/Services/Ordering/Ordering.Domain/Ordering.Domain.csproj" />
+    <Project Path="src/Services/Ordering/Ordering.Infrastructure/Ordering.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Ordering.Application.Tests/Ordering.Application.Tests.csproj" />
+    <Project Path="tests/Ordering.Domain.Tests/Ordering.Domain.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+  </Folder>
 </Solution>
