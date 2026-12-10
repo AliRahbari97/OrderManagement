@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ordering.Application.Interfaces;
+using Ordering.Application.Orders.Queries;
 using Ordering.Infrastructure.Persistence;
+using Ordering.Infrastructure.Persistence.Queries;
 using Ordering.Infrastructure.Persistence.Repositories;
 
 namespace Ordering.Infrastructure;
@@ -25,6 +27,7 @@ public static class DependencyInjection
 
 		services.AddScoped<IUnitOfWork, UnitOfWork>();
 		services.AddScoped<IOrderRepository, OrderRepository>();
+		services.AddScoped<IOrderQueries, OrderQueries>();
 
 		return services;
 	}
