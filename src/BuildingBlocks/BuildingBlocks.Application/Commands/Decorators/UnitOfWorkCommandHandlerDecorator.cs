@@ -1,6 +1,6 @@
-using Ordering.Application.Interfaces;
+using BuildingBlocks.Application.Persistence;
 
-namespace Ordering.Application.Abstractions.Decorators;
+namespace BuildingBlocks.Application.Commands.Decorators;
 
 public sealed class UnitOfWorkCommandHandlerDecorator<TCommand> : ICommandHandler<TCommand>
 {
@@ -15,15 +15,21 @@ public sealed class UnitOfWorkCommandHandlerDecorator<TCommand> : ICommandHandle
 		_unitOfWork = unitOfWork;
 	}
 
-	public async Task Handle(
+	public Task Handle(
 		TCommand command,
 		CancellationToken cancellationToken = default)
 	{
-		await _inner.Handle(
-			command,
-			cancellationToken);
+		return UnitOfWorkScope.Run(
+			_unitOfWork,
+			async () =>
+			{
+				await _inner.Handle(
+					command,
+					cancellationToken);
 
-		await _unitOfWork.SaveChangesAsync(cancellationToken);
+				return true;
+			},
+			cancellationToken);
 	}
 }
 
@@ -40,16 +46,41 @@ public sealed class UnitOfWorkCommandHandlerDecorator<TCommand, TResult> : IComm
 		_unitOfWork = unitOfWork;
 	}
 
-	public async Task<TResult> Handle(
+	public Task<TResult> Handle(
 		TCommand command,
 		CancellationToken cancellationToken = default)
 	{
-		var result = await _inner.Handle(
-			command,
+		return UnitOfWorkScope.Run(
+			_unitOfWork,
+			() => _inner.Handle(
+				command,
+				cancellationToken),
 			cancellationToken);
+	}
+}
 
-		await _unitOfWork.SaveChangesAsync(cancellationToken);
+internal static class UnitOfWorkScope
+{
+	public static async Task<TResult> Run<TResult>(
+		IUnitOfWork unitOfWork,
+		Func<Task<TResult>> handle,
+		CancellationToken cancellationToken)
+	{
+		await unitOfWork.BeginAsync(cancellationToken);
 
-		return result;
+		try
+		{
+			var result = await handle();
+
+			await unitOfWork.CommitAsync(cancellationToken);
+
+			return result;
+		}
+		catch
+		{
+			await unitOfWork.RollbackAsync(CancellationToken.None);
+
+			throw;
+		}
 	}
 }

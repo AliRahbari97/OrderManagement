@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
-namespace Ordering.Application.Abstractions.Decorators;
+namespace BuildingBlocks.Application.Commands.Decorators;
 
 public sealed class LoggingCommandHandlerDecorator<TCommand> : ICommandHandler<TCommand>
 {

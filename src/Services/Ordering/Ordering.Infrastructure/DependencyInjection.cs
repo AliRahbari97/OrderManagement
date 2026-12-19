@@ -1,10 +1,11 @@
+using BuildingBlocks.Application.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ordering.Application.Interfaces;
 using Ordering.Application.Orders.Queries;
-using Ordering.Infrastructure.Persistence;
 using Ordering.Infrastructure.Persistence.Queries;
 using Ordering.Infrastructure.Persistence.Repositories;
+using Ordering.Infrastructure.Persistence;
 
 namespace Ordering.Infrastructure;
 

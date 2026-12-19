@@ -1,16 +1,15 @@
+using BuildingBlocks.Application.Commands.Decorators;
+using BuildingBlocks.Application.Commands;
 using Microsoft.Extensions.Logging.Abstractions;
-using Ordering.Application.Abstractions;
-using Ordering.Application.Abstractions.Decorators;
-using Ordering.Application.Tests.Fakes;
 
-namespace Ordering.Application.Tests.Abstractions;
+namespace BuildingBlocks.Application.Tests.Commands;
 
 public class CommandHandlerDecoratorTests
 {
-	private readonly FakeUnitOfWork _unitOfWork = new();
+	private readonly RecordingUnitOfWork _unitOfWork = new();
 
 	[Fact]
-	public async Task UnitOfWork_ShouldSaveChanges_AfterHandlerSucceeds()
+	public async Task UnitOfWork_ShouldBeginAndCommit_AroundSuccessfulHandler()
 	{
 		var inner = new RecordingHandler();
 		var decorator = new UnitOfWorkCommandHandlerDecorator<TestCommand>(
@@ -20,11 +19,11 @@ public class CommandHandlerDecoratorTests
 		await decorator.Handle(new TestCommand());
 
 		Assert.True(inner.WasCalled);
-		Assert.Equal(1, _unitOfWork.SaveCount);
+		Assert.Equal(new[] { "Begin", "Commit" }, _unitOfWork.Calls);
 	}
 
 	[Fact]
-	public async Task UnitOfWork_ShouldNotSaveChanges_WhenHandlerThrows()
+	public async Task UnitOfWork_ShouldRollback_WhenHandlerThrows()
 	{
 		var decorator = new UnitOfWorkCommandHandlerDecorator<TestCommand>(
 			new FailingHandler(),
@@ -33,7 +32,7 @@ public class CommandHandlerDecoratorTests
 		await Assert.ThrowsAsync<InvalidOperationException>(
 			() => decorator.Handle(new TestCommand()));
 
-		Assert.Equal(0, _unitOfWork.SaveCount);
+		Assert.Equal(new[] { "Begin", "Rollback" }, _unitOfWork.Calls);
 	}
 
 	[Fact]
@@ -46,7 +45,7 @@ public class CommandHandlerDecoratorTests
 		var result = await decorator.Handle(new TestCommand());
 
 		Assert.Equal(42, result);
-		Assert.Equal(1, _unitOfWork.SaveCount);
+		Assert.Equal(new[] { "Begin", "Commit" }, _unitOfWork.Calls);
 	}
 
 	[Fact]

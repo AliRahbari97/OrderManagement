@@ -1,3 +1,4 @@
+using BuildingBlocks.Application.Exceptions;
 using BuildingBlocks.Domain;
 using Microsoft.AspNetCore.Diagnostics;
 using Ordering.Application.Exceptions;

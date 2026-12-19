@@ -1,4 +1,4 @@
-namespace Ordering.Application.Abstractions;
+namespace BuildingBlocks.Application.Commands;
 
 public interface ICommandHandler<in TCommand>
 {

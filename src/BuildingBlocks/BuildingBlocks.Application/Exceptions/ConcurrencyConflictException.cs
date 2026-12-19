@@ -1,4 +1,4 @@
-namespace Ordering.Application.Exceptions;
+namespace BuildingBlocks.Application.Exceptions;
 
 public sealed class ConcurrencyConflictException : Exception
 {
