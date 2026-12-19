@@ -1,0 +1,38 @@
+using BuildingBlocks.Contracts;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace BuildingBlocks.Messaging.RabbitMq;
+
+public static class DependencyInjection
+{
+	public static IServiceCollection AddRabbitMqMessaging(
+		this IServiceCollection services,
+		IConfiguration configuration)
+	{
+		services.Configure<RabbitMqOptions>(
+			configuration.GetSection(RabbitMqOptions.SectionName));
+
+		services.AddSingleton<RabbitMqConnectionProvider>();
+		services.AddSingleton<IEventBus, RabbitMqEventBus>();
+
+		return services;
+	}
+
+	public static IServiceCollection AddIntegrationEventConsumer<TEvent, THandler>(
+		this IServiceCollection services,
+		string queueName)
+		where TEvent : IIntegrationEvent
+		where THandler : class, IIntegrationEventHandler<TEvent>
+	{
+		services.AddScoped<IIntegrationEventHandler<TEvent>, THandler>();
+
+		services.AddSingleton<IHostedService>(provider =>
+			ActivatorUtilities.CreateInstance<RabbitMqConsumer<TEvent>>(
+				provider,
+				queueName));
+
+		return services;
+	}
+}
