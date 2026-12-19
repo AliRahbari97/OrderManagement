@@ -1,6 +1,7 @@
 using BuildingBlocks.Application.Persistence;
 using BuildingBlocks.Contracts.Discount;
 using BuildingBlocks.Messaging.RabbitMq;
+using BuildingBlocks.Outbox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,7 +34,6 @@ public static class DependencyInjection
 
 		services.TryAddSingleton(TimeProvider.System);
 
-		services.AddScoped<DomainEventOutboxWriter>();
 		services.AddScoped<IUnitOfWork, UnitOfWork>();
 		services.AddScoped<IOrderRepository, OrderRepository>();
 		services.AddScoped<IOrderQueries, OrderQueries>();
@@ -55,9 +55,6 @@ public static class DependencyInjection
 		services.AddIntegrationEventConsumer<CouponRejectedV1, CouponRejectedHandler>(
 			"ordering.coupon-rejected");
 
-		services.Configure<OutboxOptions>(
-			configuration.GetSection(OutboxOptions.SectionName));
-
-		services.AddHostedService<OutboxDispatcher>();
+		services.AddTransactionalOutbox<OrderingDbContext, OrderingDomainEventMapper>(configuration);
 	}
 }

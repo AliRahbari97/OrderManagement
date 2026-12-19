@@ -1,6 +1,6 @@
+using BuildingBlocks.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Ordering.Domain.Entities.Orders;
-using Ordering.Infrastructure.Outbox;
 using Ordering.Infrastructure.Persistence.Configurations;
 
 namespace Ordering.Infrastructure.Persistence;
@@ -23,6 +23,7 @@ public sealed class OrderingDbContext : DbContext
 		modelBuilder.HasDefaultSchema(Schema);
 
 		modelBuilder.ApplyConfigurationsFromAssembly(typeof(OrderingDbContext).Assembly);
+		modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
 	}
 
 	public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

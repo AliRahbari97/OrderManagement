@@ -1,6 +1,6 @@
 using BuildingBlocks.Messaging;
 
-namespace Ordering.Infrastructure.Outbox;
+namespace BuildingBlocks.Outbox;
 
 public sealed class OutboxMessage
 {

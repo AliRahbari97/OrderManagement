@@ -1,20 +1,20 @@
 using BuildingBlocks.Application.Exceptions;
 using BuildingBlocks.Application.Persistence;
+using BuildingBlocks.Outbox;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore;
-using Ordering.Infrastructure.Outbox;
 
 namespace Ordering.Infrastructure.Persistence;
 
 internal sealed class UnitOfWork : IUnitOfWork
 {
 	private readonly OrderingDbContext _dbContext;
-	private readonly DomainEventOutboxWriter _outboxWriter;
+	private readonly DomainEventOutboxWriter<OrderingDbContext> _outboxWriter;
 	private IDbContextTransaction? _transaction;
 
 	public UnitOfWork(
 		OrderingDbContext dbContext,
-		DomainEventOutboxWriter outboxWriter)
+		DomainEventOutboxWriter<OrderingDbContext> outboxWriter)
 	{
 		_dbContext = dbContext;
 		_outboxWriter = outboxWriter;
