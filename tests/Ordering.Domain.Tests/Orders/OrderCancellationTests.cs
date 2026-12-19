@@ -32,6 +32,32 @@ public class OrderCancellationTests
 	}
 
 	[Fact]
+	public void Cancel_ConfirmedOrder_ShouldReportItWasConfirmed()
+	{
+		var order = CreateConfirmed();
+
+		order.Cancel();
+
+		var cancelledEvent = Assert.IsType<OrderCancelledDomainEvent>(
+			order.DomainEvents.Last());
+
+		Assert.True(cancelledEvent.WasConfirmed);
+	}
+
+	[Fact]
+	public void Cancel_PlacedOrder_ShouldReportItWasNotConfirmed()
+	{
+		var order = CreatePlaced();
+
+		order.Cancel();
+
+		var cancelledEvent = Assert.IsType<OrderCancelledDomainEvent>(
+			order.DomainEvents.Last());
+
+		Assert.False(cancelledEvent.WasConfirmed);
+	}
+
+	[Fact]
 	public void Cancel_AlreadyCancelledOrder_ShouldDoNothing()
 	{
 		var order = CreateDraft();

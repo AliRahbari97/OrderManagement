@@ -2,17 +2,22 @@ using BuildingBlocks.Application.Exceptions;
 using BuildingBlocks.Application.Persistence;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore;
+using Ordering.Infrastructure.Outbox;
 
 namespace Ordering.Infrastructure.Persistence;
 
 internal sealed class UnitOfWork : IUnitOfWork
 {
 	private readonly OrderingDbContext _dbContext;
+	private readonly DomainEventOutboxWriter _outboxWriter;
 	private IDbContextTransaction? _transaction;
 
-	public UnitOfWork(OrderingDbContext dbContext)
+	public UnitOfWork(
+		OrderingDbContext dbContext,
+		DomainEventOutboxWriter outboxWriter)
 	{
 		_dbContext = dbContext;
+		_outboxWriter = outboxWriter;
 	}
 
 	public async Task BeginAsync(CancellationToken cancellationToken = default)
@@ -27,6 +32,8 @@ internal sealed class UnitOfWork : IUnitOfWork
 	{
 		var transaction = _transaction
 			?? throw new InvalidOperationException("No transaction is in progress.");
+
+		_outboxWriter.WritePendingDomainEvents();
 
 		try
 		{

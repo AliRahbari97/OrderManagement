@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Ordering.Domain.Entities.Orders;
+using Ordering.Infrastructure.Outbox;
 using Ordering.Infrastructure.Persistence.Configurations;
 
 namespace Ordering.Infrastructure.Persistence;
@@ -14,6 +15,8 @@ public sealed class OrderingDbContext : DbContext
 	}
 
 	public DbSet<Order> Orders => Set<Order>();
+
+	public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
 	protected override void OnModelCreating(ModelBuilder modelBuilder)
 	{
