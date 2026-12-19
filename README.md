@@ -7,7 +7,7 @@ The system is split into three bounded contexts:
 | Service | Responsibility | Status |
 |---|---|---|
 | **Ordering** | Order lifecycle: draft, placed, confirmed, rejected, cancelled | Running |
-| **Discount** | Coupons, automatic promotions and coupon redemptions | Planned (phase 4) |
+| **Discount** | Coupons, automatic promotions and coupon redemptions | Running |
 | **Accounting** | Invoices, credit notes and double-entry journal entries | Running |
 
 Each service owns its own database and never reads another service's data. Services integrate only through events published on RabbitMQ.
@@ -34,12 +34,18 @@ src/
     BuildingBlocks.Contracts           Versioned integration events shared between services
     BuildingBlocks.Messaging           Messaging abstractions: IEventBus, IIntegrationEventHandler
     BuildingBlocks.Messaging.RabbitMq  RabbitMQ publisher, consumers and topology
+    BuildingBlocks.Outbox              Transactional outbox for EF Core: writer and dispatcher
   Services/
     Ordering/
       Ordering.Domain                  Order aggregate, value objects, domain events
       Ordering.Application             Commands, queries, integration event mapping and handlers
       Ordering.Infrastructure          EF Core, transactional outbox, RabbitMQ wiring
       Ordering.API                     HTTP endpoints
+    Discount/
+      Discount.Domain                  Coupon, CouponRedemption, Promotion, DiscountEvaluation, DiscountCalculator
+      Discount.Application             Coupon and promotion management, OrderPlaced handler, queries
+      Discount.Infrastructure          EF Core, transactional outbox, RabbitMQ wiring
+      Discount.API                     HTTP endpoints for coupons, promotions and evaluations
     Accounting/
       Accounting.Domain                Invoice and JournalEntry aggregates, chart of accounts, posting
       Accounting.Application           Invoice issuing, queries, OrderConfirmed handler
@@ -48,6 +54,7 @@ src/
 tests/
   BuildingBlocks.*.Tests
   Ordering.Domain.Tests, Ordering.Application.Tests
+  Discount.Domain.Tests, Discount.Application.Tests
   Accounting.Domain.Tests, Accounting.Application.Tests
 ```
 
@@ -65,6 +72,7 @@ docker compose up --build
 |---|---|
 | Ordering API | http://localhost:5001/scalar |
 | Accounting API | http://localhost:5002/scalar |
+| Discount API | http://localhost:5003/scalar |
 | RabbitMQ management | http://localhost:15672, user `guest`, password `guest` |
 | PostgreSQL | localhost:5432, user `postgres`, password `postgres` |
 
@@ -76,22 +84,35 @@ Each API creates its database schema with EF Core migrations when it starts.
 docker compose up -d postgres rabbitmq
 ```
 
-Then run `Ordering.API` (http://localhost:5230) and `Accounting.API` (http://localhost:5240) from Visual Studio. Set both as startup projects to run them together. The `.http` files in each API project contain ready-made requests.
+Then run `Ordering.API` (http://localhost:5230), `Discount.API` (http://localhost:5250) and `Accounting.API` (http://localhost:5240) from Visual Studio. Set all three as startup projects to run them together. The `.http` files in each API project contain ready-made requests.
 
 ### Try the whole flow
 
-Until the Discount service exists, its reply can be sent by hand from the RabbitMQ management UI.
+The ports below are the Docker ones. From Visual Studio use 5230, 5250 and 5240 instead. The `.http` files contain the same requests.
 
-1. Create an order, add an item and place it with the Ordering API.
-2. Open http://localhost:15672, go to **Exchanges**, choose `ordermanagement.events` and open **Publish message**.
-3. Set **Routing key** to `discount.discount-applied.v1`, add the property `type` = `discount.discount-applied.v1`, and use this payload with your order id:
+1. Create a coupon with the Discount API:
 
-   ```json
-   {"orderId": "<order id>", "amount": 10, "currency": "EUR", "couponCode": "SUMMER10", "description": "Summer sale"}
+   ```http
+   POST http://localhost:5003/api/coupons
+   Content-Type: application/json
+
+   {"code": "SUMMER10", "description": "Summer sale 10% off", "discountType": "Percentage", "value": 10,
+    "currency": "EUR", "minimumOrderAmount": 50, "maxRedemptionsPerCustomer": 1}
    ```
 
-4. The order becomes `Confirmed`. Ordering publishes `OrderConfirmedV1` through its outbox.
-5. Accounting issues an invoice. Check `GET /api/invoices/by-order/{orderId}` and `GET /api/ledger/trial-balance` on the Accounting API.
+2. With the Ordering API, create an order, add an item for 100 EUR with quantity 2 and place it with `{"couponCode": "SUMMER10"}`. Placing returns `202`: the discount is evaluated asynchronously.
+3. Within a few seconds the order is `Confirmed` with a discount of 20 and a total of 180 (`GET /api/orders/{orderId}`).
+4. `GET /api/evaluations/by-order/{orderId}` on the Discount API shows why: which coupon or promotion won, or why the coupon was rejected.
+5. Accounting has issued the invoice: `GET /api/invoices/by-order/{orderId}` and `GET /api/ledger/trial-balance` on the Accounting API.
+
+Other outcomes to try:
+
+| Try | Result |
+|---|---|
+| Place a second order for the same customer with `SUMMER10` | `Rejected`: the coupon allows one use per customer |
+| Place an order with an unknown code | `Rejected`: the coupon does not exist |
+| Create a promotion, then place an order without a coupon | `Confirmed` with the promotion's discount |
+| Place an order without a coupon when no promotion applies | `Confirmed` with a discount of 0 |
 
 ### Build and test
 
@@ -108,6 +129,10 @@ dotnet ef migrations add <Name> --project src/Services/Ordering/Ordering.Infrast
 
 ```bash
 dotnet ef migrations add <Name> --project src/Services/Accounting/Accounting.Infrastructure --output-dir Persistence/Migrations
+```
+
+```bash
+dotnet ef migrations add <Name> --project src/Services/Discount/Discount.Infrastructure --output-dir Persistence/Migrations
 ```
 
 ## Ordering API
@@ -143,16 +168,36 @@ Invoices are created only from `OrderConfirmedV1` events. The API is read-only.
 | `GET` | `/api/ledger/journal-entries?page=&pageSize=` | `200` with a page of journal entries |
 | `GET` | `/api/ledger/trial-balance` | `200` with debit and credit totals per account |
 
+## Discount API
+
+Discounts for orders are only evaluated from `OrderPlacedV1` events. The API manages coupons and promotions and shows the result per order.
+
+| Method | Route | Result |
+|---|---|---|
+| `POST` | `/api/coupons` | `201` with the new coupon id, `409` if the code exists |
+| `GET` | `/api/coupons?isActive=&page=&pageSize=` | `200` with a page of coupons |
+| `GET` | `/api/coupons/{couponId}` | `200` with the coupon, `404` if missing |
+| `POST` | `/api/coupons/{couponId}/activate` | `204` |
+| `POST` | `/api/coupons/{couponId}/deactivate` | `204` |
+| `POST` | `/api/promotions` | `201` with the new promotion id |
+| `GET` | `/api/promotions?isActive=&page=&pageSize=` | `200` with a page of promotions |
+| `GET` | `/api/promotions/{promotionId}` | `200` with the promotion, `404` if missing |
+| `POST` | `/api/promotions/{promotionId}/activate` | `204` |
+| `POST` | `/api/promotions/{promotionId}/deactivate` | `204` |
+| `GET` | `/api/evaluations/by-order/{orderId}` | `200` with the discount decided for an order, `404` if not evaluated yet |
+
+`discountType` is `Percentage` or `FixedAmount`. `currency` is required for a fixed amount and for a minimum order amount. `startsOn` defaults to now; without `endsOn` the coupon or promotion does not expire.
+
 ## Messages
 
 | Event | Published by | Consumed by |
 |---|---|---|
-| `ordering.order-placed.v1` | Ordering | Discount (phase 4) |
+| `ordering.order-placed.v1` | Ordering | Discount |
 | `ordering.order-confirmed.v1` | Ordering | Accounting |
 | `ordering.order-rejected.v1` | Ordering | |
 | `ordering.order-cancelled.v1` | Ordering | Discount and Accounting (phase 5) |
-| `discount.discount-applied.v1` | Discount (phase 4) | Ordering |
-| `discount.coupon-rejected.v1` | Discount (phase 4) | Ordering |
+| `discount.discount-applied.v1` | Discount | Ordering |
+| `discount.coupon-rejected.v1` | Discount | Ordering |
 
 ## Roadmap
 
@@ -161,7 +206,7 @@ Invoices are created only from `OrderConfirmedV1` events. The API is read-only.
 | 1 | Solution structure, building blocks, `Money`, Ordering domain and application layer | Done |
 | 2 | Ordering persistence with EF Core and PostgreSQL, HTTP API, Docker Compose | Done |
 | 3 | RabbitMQ integration, transactional outbox, Accounting service | Done |
-| 4 | Discount service and the place, discount, confirm flow | Planned |
+| 4 | Discount service and the place, discount, confirm flow | Done |
 | 5 | Cancellation and compensation across services | Planned |
 | 6 | Retries, dead-letter queues, inbox, health checks, tracing | Planned |
 
@@ -174,3 +219,5 @@ Invoices are created only from `OrderConfirmedV1` events. The API is read-only.
 - Migrations run on startup for convenience. A production deployment would run them as a separate step.
 - A consumer's queue is created when the service first starts. Events published before that are not delivered to it.
 - A message that fails is moved to a dead-letter queue straight away. Retries with backoff come in phase 6.
+- Two Discount instances redeeming the same coupon at the same moment conflict on the coupon's row version. The losing message goes to the dead-letter queue until retries arrive in phase 6. With one instance, messages are processed one at a time and this cannot happen.
+- Cancelling an order does not release its coupon redemption yet. That is phase 5.

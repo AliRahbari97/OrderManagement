@@ -22,6 +22,7 @@ Shared code lives in building blocks that every service references:
 | BuildingBlocks.Contracts | Versioned integration events | Application layers |
 | BuildingBlocks.Messaging | `IEventBus`, `IIntegrationEventHandler`, serialization | Application layers |
 | BuildingBlocks.Messaging.RabbitMq | RabbitMQ publisher, consumers, topology | Infrastructure layers |
+| BuildingBlocks.Outbox | Outbox message, writer and dispatcher for EF Core | Infrastructure layers |
 
 Application layers never reference RabbitMQ. Only infrastructure does.
 
@@ -53,14 +54,13 @@ Handlers are discovered and decorated with Scrutor. A mediator library was not u
                                        |
        routing key = event name, for example ordering.order-confirmed.v1
                                        |
-        +------------------------------+------------------------------+
-        |                              |                              |
-accounting.order-confirmed    ordering.discount-applied     ordering.coupon-rejected
-        |                              |                              |
-   (on failure)                   (on failure)                   (on failure)
-        v                              v                              v
-accounting.order-confirmed     ordering.discount-applied     ordering.coupon-rejected
-     .dead-letter                   .dead-letter                   .dead-letter
+        +-----------------------+-------------+-------------+-----------------------+
+        |                       |                           |                       |
+discount.order-placed  accounting.order-confirmed  ordering.discount-applied  ordering.coupon-rejected
+        |                       |                           |                       |
+   (on failure)            (on failure)                (on failure)            (on failure)
+        v                       v                           v                       v
+   .dead-letter            .dead-letter                .dead-letter            .dead-letter
 ```
 
 - Publishers send every event to one topic exchange. The routing key is the event name.
@@ -81,10 +81,10 @@ Domain events and integration events are separate. Domain events stay inside a s
 
 Saving an order and publishing an event are two different systems. If the service crashed between them, an event could be lost, or published for a change that was never saved.
 
-Ordering avoids this with an outbox:
+Ordering and Discount avoid this with an outbox, shared through `BuildingBlocks.Outbox`:
 
-1. When the unit of work commits, the order's domain events are converted into integration events and inserted into `ordering.outbox_messages` **in the same transaction** as the order.
-2. `OutboxDispatcher` reads unpublished rows every few seconds, publishes them and marks them as processed.
+1. When the unit of work commits, the domain events of every tracked aggregate are converted into integration events and inserted into the service's `outbox_messages` table **in the same transaction** as the change. Each service supplies an `IDomainEventMapper` that decides which domain events are published and how.
+2. `OutboxDispatcher<TDbContext>` reads unpublished rows every few seconds, publishes them and marks them as processed.
 3. Rows are locked with `FOR UPDATE SKIP LOCKED`, so several instances of the service can dispatch in parallel without publishing a message twice.
 4. If publishing fails, the error and attempt count are recorded and the batch stops, which keeps the original order. The message is retried on the next run.
 
@@ -92,7 +92,7 @@ This gives **at-least-once** delivery: an event is never lost, but may be delive
 
 ### Idempotent consumers
 
-Because delivery is at least once, every handler must tolerate duplicates. Accounting issues at most one invoice per order: the handler checks for an existing invoice first, and a unique index on `invoices.order_id` enforces it in the database. Applying the same discount result twice to an order has no effect either.
+Because delivery is at least once, every handler must tolerate duplicates. Accounting issues at most one invoice per order: the handler checks for an existing invoice first, and a unique index on `invoices.order_id` enforces it in the database. Applying the same discount result twice to an order has no effect either. Discount evaluates each order once: the handler checks for an existing evaluation first, and a unique index on `discount_evaluations.order_id` enforces it, so a redelivered `OrderPlaced` never redeems a coupon twice.
 
 ### Correlation
 
@@ -122,6 +122,30 @@ The general rule is to change one aggregate per transaction. Issuing an invoice 
 
 `GET /api/ledger/trial-balance` sums debits and credits per account. Because every journal entry is balanced when it is built, the totals are always equal.
 
+## Discount
+
+### One evaluation per order
+
+`DiscountEvaluation` records the discount decided for an order: the winning coupon or promotion, the amount, or the rejection reason. It is the idempotency key for `OrderPlaced`, the audit trail that answers "why did this order get this discount", and the aggregate whose domain events are published as `DiscountAppliedV1` or `CouponRejectedV1`. Even a zero discount is an evaluation, so Ordering always gets an answer.
+
+### Choosing the discount
+
+`DiscountCalculator` is a domain service. It receives the order snapshot, the coupon found for the entered code, how often this customer has used it, and the active promotions, and returns one decision:
+
+1. A coupon that was entered but cannot be used rejects the order, even if a promotion would apply. The customer asked for that coupon; silently replacing it would be surprising.
+2. Otherwise the largest single discount wins. Coupons and promotions do not stack.
+3. On a tie a promotion wins, so a coupon with limited uses is not spent for nothing.
+
+The calculator only decides. The handler then calls `Coupon.Redeem`, which checks the rules again: the aggregate protects its own invariants and never trusts the caller.
+
+### Several aggregates in one transaction
+
+Evaluating an order changes up to three aggregates: the coupon's redemption counter, a new `CouponRedemption`, and the `DiscountEvaluation`. Like issuing an invoice, this is a deliberate exception to "one aggregate per transaction". The counter and the redemptions must never disagree, and the evaluation must be saved together with the outbox message it produces.
+
+### Coupon limits under concurrency
+
+Loading every redemption to check a limit would make a popular coupon too large to load. The coupon keeps a `RedemptionCount` instead, protected by its `xmin` row version. Two redemptions of the same coupon at the same time conflict, and only one commits. Because every redemption updates the coupon row, this also protects the per-customer limit, which is counted with a query.
+
 ## Queries (CQRS)
 
 Reads do not go through aggregates. `IOrderQueries` projects directly from the database into DTOs with `AsNoTracking`, so a read never loads or tracks the domain model. Writes always go through the aggregate, so every business rule is enforced.
@@ -144,7 +168,7 @@ Adding or removing an item only touches `order_items`, which would bypass the ve
 
 ## Error handling
 
-Exceptions are translated into ProblemDetails responses in one place, `OrderingExceptionHandler`.
+Exceptions are translated into ProblemDetails responses in one place per service, for example `OrderingExceptionHandler`. Discount follows the same mapping and returns `409` for a duplicate coupon code.
 
 | Exception | Status |
 |---|---|
@@ -160,7 +184,7 @@ A business rule violation is a `422`: the request is well formed, but the domain
 | Pattern | Where | Why |
 |---|---|---|
 | Aggregate | `Order` | One consistency boundary for an order and its items |
-| Value Object | `Money`, `Address`, `AppliedDiscount` | Immutable values compared by content, validated on creation |
+| Value Object | `Money`, `Address`, `AppliedDiscount`, `CouponCode`, `DiscountValue`, `ValidityPeriod` | Immutable values compared by content, validated on creation |
 | Factory Method | `Order.Create`, `Money.Create` | An object cannot be created in an invalid state |
 | Domain Event | `OrderPlacedDomainEvent` and others | The aggregate records what happened without knowing who reacts |
 | Null Object | `AppliedDiscount.None` | "No discount" is a real value, not a `null` check |
@@ -171,13 +195,13 @@ A business rule violation is a `422`: the request is well formed, but the domain
 | Optimistic Concurrency | `xmin` row version | Concurrent changes to one order are detected instead of overwritten |
 | Adapter | `BuildingBlocks.Messaging.RabbitMq` | Application code depends on `IEventBus`, not on RabbitMQ |
 | Publish-Subscribe | Topic exchange with one queue per consumer | Publishers do not know who consumes their events |
-| Transactional Outbox | `outbox_messages` and `OutboxDispatcher` | Events are published if and only if the change was saved |
-| Idempotent Receiver | Invoice issuing | Duplicate messages do not create duplicate invoices |
+| Transactional Outbox | `BuildingBlocks.Outbox`, used by Ordering and Discount | Events are published if and only if the change was saved |
+| Idempotent Receiver | Invoice issuing, `DiscountEvaluation` | Duplicate messages do not create duplicate invoices or redemptions |
 | Dead Letter Channel | `.dead-letter` queues | A failing message is kept aside without blocking others |
 | Correlation Identifier | Order id as correlation id | One order can be traced across services |
 | Event-Carried State Transfer | `OrderConfirmedV1` with lines and amounts | Consumers do not call back into the publisher |
 | Builder | `JournalEntry.Builder` | An unbalanced journal entry cannot be built |
-| Domain Service | `SalesPosting` | Posting rules that belong to neither the invoice nor the journal entry alone |
+| Domain Service | `SalesPosting`, `DiscountCalculator` | Rules that belong to no single aggregate: posting an invoice, choosing between a coupon and promotions |
 | Smart Enum | `LedgerAccount` | A fixed chart of accounts with behaviour, instead of magic strings |
 
 ### Patterns considered and not used
