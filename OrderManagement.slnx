@@ -15,6 +15,9 @@
     <Project Path="src/Services/Accounting/Accounting.Domain/Accounting.Domain.csproj" />
     <Project Path="src/Services/Accounting/Accounting.Infrastructure/Accounting.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Services/Discount/">
+    <Project Path="src/Services/Discount/Discount.Domain/Discount.Domain.csproj" />
+  </Folder>
   <Folder Name="/src/Services/Ordering/">
     <Project Path="src/Services/Ordering/Ordering.API/Ordering.API.csproj" />
     <Project Path="src/Services/Ordering/Ordering.Application/Ordering.Application.csproj" />
@@ -27,6 +30,7 @@
     <Project Path="tests/BuildingBlocks.Application.Tests/BuildingBlocks.Application.Tests.csproj" />
     <Project Path="tests/BuildingBlocks.Domain.Tests/BuildingBlocks.Domain.Tests.csproj" />
     <Project Path="tests/BuildingBlocks.Messaging.Tests/BuildingBlocks.Messaging.Tests.csproj" />
+    <Project Path="tests/Discount.Domain.Tests/Discount.Domain.Tests.csproj" />
     <Project Path="tests/Ordering.Application.Tests/Ordering.Application.Tests.csproj" />
     <Project Path="tests/Ordering.Domain.Tests/Ordering.Domain.Tests.csproj" />
   </Folder>
