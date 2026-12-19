@@ -16,8 +16,10 @@
     <Project Path="src/Services/Accounting/Accounting.Infrastructure/Accounting.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Services/Discount/">
+    <Project Path="src/Services/Discount/Discount.API/Discount.API.csproj" />
     <Project Path="src/Services/Discount/Discount.Application/Discount.Application.csproj" />
     <Project Path="src/Services/Discount/Discount.Domain/Discount.Domain.csproj" />
+    <Project Path="src/Services/Discount/Discount.Infrastructure/Discount.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Services/Ordering/">
     <Project Path="src/Services/Ordering/Ordering.API/Ordering.API.csproj" />
