@@ -13,6 +13,18 @@ Each service is split into four projects. Dependencies point inwards.
 
 The domain layer has no reference to EF Core, ASP.NET Core or any other framework.
 
+Shared code lives in building blocks that every service references:
+
+| Building block | Contains | Used by |
+|---|---|---|
+| BuildingBlocks.Domain | `Entity`, `AggregateRoot`, `ValueObject`, `Money`, `DomainException` | Domain layers |
+| BuildingBlocks.Application | `ICommandHandler`, decorators, `IUnitOfWork`, paging | Application layers |
+| BuildingBlocks.Contracts | Versioned integration events | Application layers |
+| BuildingBlocks.Messaging | `IEventBus`, `IIntegrationEventHandler`, serialization | Application layers |
+| BuildingBlocks.Messaging.RabbitMq | RabbitMQ publisher, consumers, topology | Infrastructure layers |
+
+Application layers never reference RabbitMQ. Only infrastructure does.
+
 ## Commands and the decorator pipeline
 
 Every use case is a command handler implementing `ICommandHandler<TCommand>` or `ICommandHandler<TCommand, TResult>`. A handler only loads an aggregate, calls a domain method and, for new aggregates, adds it to the repository. It never saves.
@@ -26,9 +38,89 @@ LoggingCommandHandlerDecorator
 ```
 
 - **Logging** records the command name, duration and failures.
-- **Unit of work** saves all changes after the handler succeeds, and saves nothing if it throws.
+- **Unit of work** opens a database transaction before the handler runs, saves and commits after it succeeds, and rolls back if it throws.
+
+The transaction covers the whole handler, not only the final save. Accounting needs this: the invoice number is taken from the database during the handler and must roll back together with the invoice.
 
 Handlers are discovered and decorated with Scrutor. A mediator library was not used: the decorators give the same pipeline in a few small classes without a dependency.
+
+## Messaging
+
+### Topology
+
+```
+                         ordermanagement.events (topic exchange)
+                                       |
+       routing key = event name, for example ordering.order-confirmed.v1
+                                       |
+        +------------------------------+------------------------------+
+        |                              |                              |
+accounting.order-confirmed    ordering.discount-applied     ordering.coupon-rejected
+        |                              |                              |
+   (on failure)                   (on failure)                   (on failure)
+        v                              v                              v
+accounting.order-confirmed     ordering.discount-applied     ordering.coupon-rejected
+     .dead-letter                   .dead-letter                   .dead-letter
+```
+
+- Publishers send every event to one topic exchange. The routing key is the event name.
+- Each consumer owns one durable quorum queue per event it handles, named `<service>.<event>`. Several services can subscribe to the same event, each with its own queue.
+- A message whose handler fails is rejected and moved through the `ordermanagement.dead-letter` exchange into the queue's dead-letter queue. It is kept for inspection instead of being lost or blocking the queue.
+- Consumers use a prefetch of one, so each queue is processed one message at a time, in order.
+- Messages are persistent and published with publisher confirms: a publish succeeds only after RabbitMQ has stored the message.
+
+### Contracts
+
+Integration events are versioned records in `BuildingBlocks.Contracts`, for example `OrderConfirmedV1`. Each declares its name as a static member (`ordering.order-confirmed.v1`), which is used as the routing key and the AMQP `type`. A breaking change becomes a new version, so old and new consumers can run side by side.
+
+Events carry the data their consumers need (event-carried state transfer). `OrderConfirmedV1` includes the lines and amounts, so Accounting never calls back into Ordering.
+
+Domain events and integration events are separate. Domain events stay inside a service and can change freely; integration events are a published contract.
+
+### Transactional outbox
+
+Saving an order and publishing an event are two different systems. If the service crashed between them, an event could be lost, or published for a change that was never saved.
+
+Ordering avoids this with an outbox:
+
+1. When the unit of work commits, the order's domain events are converted into integration events and inserted into `ordering.outbox_messages` **in the same transaction** as the order.
+2. `OutboxDispatcher` reads unpublished rows every few seconds, publishes them and marks them as processed.
+3. Rows are locked with `FOR UPDATE SKIP LOCKED`, so several instances of the service can dispatch in parallel without publishing a message twice.
+4. If publishing fails, the error and attempt count are recorded and the batch stops, which keeps the original order. The message is retried on the next run.
+
+This gives **at-least-once** delivery: an event is never lost, but may be delivered more than once.
+
+### Idempotent consumers
+
+Because delivery is at least once, every handler must tolerate duplicates. Accounting issues at most one invoice per order: the handler checks for an existing invoice first, and a unique index on `invoices.order_id` enforces it in the database. Applying the same discount result twice to an order has no effect either.
+
+### Correlation
+
+Every integration event about an order uses the order id as its AMQP correlation id. Consumers add the message id, event name and correlation id to their logging scope, so one order can be followed through every service.
+
+## Accounting
+
+### Gap-free invoice numbers
+
+Invoice numbers must be sequential without gaps. A PostgreSQL sequence is not enough: a number taken by a transaction that rolls back is lost.
+
+Numbers come from `accounting.invoice_number_counters`, one row per year:
+
+```sql
+INSERT INTO accounting.invoice_number_counters (year, last_number) VALUES (2026, 1)
+ON CONFLICT (year) DO UPDATE SET last_number = invoice_number_counters.last_number + 1
+RETURNING last_number;
+```
+
+The statement runs inside the transaction that also inserts the invoice. If the invoice fails, the counter rolls back with it. Two invoices issued at the same time wait for each other on the counter row, so no number is used twice.
+
+### Invoice and journal entry in one transaction
+
+The general rule is to change one aggregate per transaction. Issuing an invoice creates two: the `Invoice` and its `JournalEntry`. Both are new, nothing else can be editing them, and an invoice without its posting would leave the books wrong. Creating them together is a deliberate exception.
+
+### Trial balance
+
+`GET /api/ledger/trial-balance` sums debits and credits per account. Because every journal entry is balanced when it is built, the totals are always equal.
 
 ## Queries (CQRS)
 
@@ -77,6 +169,16 @@ A business rule violation is a `422`: the request is well formed, but the domain
 | Decorator | Command handler pipeline | Logging and saving are added without changing any handler |
 | CQRS | `IOrderQueries` | Reads are fast projections; writes go through business rules |
 | Optimistic Concurrency | `xmin` row version | Concurrent changes to one order are detected instead of overwritten |
+| Adapter | `BuildingBlocks.Messaging.RabbitMq` | Application code depends on `IEventBus`, not on RabbitMQ |
+| Publish-Subscribe | Topic exchange with one queue per consumer | Publishers do not know who consumes their events |
+| Transactional Outbox | `outbox_messages` and `OutboxDispatcher` | Events are published if and only if the change was saved |
+| Idempotent Receiver | Invoice issuing | Duplicate messages do not create duplicate invoices |
+| Dead Letter Channel | `.dead-letter` queues | A failing message is kept aside without blocking others |
+| Correlation Identifier | Order id as correlation id | One order can be traced across services |
+| Event-Carried State Transfer | `OrderConfirmedV1` with lines and amounts | Consumers do not call back into the publisher |
+| Builder | `JournalEntry.Builder` | An unbalanced journal entry cannot be built |
+| Domain Service | `SalesPosting` | Posting rules that belong to neither the invoice nor the journal entry alone |
+| Smart Enum | `LedgerAccount` | A fixed chart of accounts with behaviour, instead of magic strings |
 
 ### Patterns considered and not used
 

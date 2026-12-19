@@ -4,11 +4,11 @@ An order management system built with Domain-Driven Design as a set of microserv
 
 The system is split into three bounded contexts:
 
-| Service | Responsibility |
-|---|---|
-| **Ordering** | Order lifecycle: draft, placed, confirmed, rejected, cancelled |
-| **Discount** | Coupons, automatic promotions and coupon redemptions |
-| **Accounting** | Invoices, credit notes and double-entry journal entries |
+| Service | Responsibility | Status |
+|---|---|---|
+| **Ordering** | Order lifecycle: draft, placed, confirmed, rejected, cancelled | Running |
+| **Discount** | Coupons, automatic promotions and coupon redemptions | Planned (phase 4) |
+| **Accounting** | Invoices, credit notes and double-entry journal entries | Running |
 
 Each service owns its own database and never reads another service's data. Services integrate only through events published on RabbitMQ.
 
@@ -29,17 +29,26 @@ Each service owns its own database and never reads another service's data. Servi
 ```
 src/
   BuildingBlocks/
-    BuildingBlocks.Domain          Entity, AggregateRoot, ValueObject, Money, DomainException
+    BuildingBlocks.Domain              Entity, AggregateRoot, ValueObject, Money, DomainException
+    BuildingBlocks.Application         Command handlers, decorators, unit of work, paging
+    BuildingBlocks.Contracts           Versioned integration events shared between services
+    BuildingBlocks.Messaging           Messaging abstractions: IEventBus, IIntegrationEventHandler
+    BuildingBlocks.Messaging.RabbitMq  RabbitMQ publisher, consumers and topology
   Services/
     Ordering/
-      Ordering.Domain              Order aggregate, value objects, domain events
-      Ordering.Application         Commands, handlers, repository abstraction
-      Ordering.Infrastructure      Persistence and messaging
-      Ordering.API                 HTTP endpoints
+      Ordering.Domain                  Order aggregate, value objects, domain events
+      Ordering.Application             Commands, queries, integration event mapping and handlers
+      Ordering.Infrastructure          EF Core, transactional outbox, RabbitMQ wiring
+      Ordering.API                     HTTP endpoints
+    Accounting/
+      Accounting.Domain                Invoice and JournalEntry aggregates, chart of accounts, posting
+      Accounting.Application           Invoice issuing, queries, OrderConfirmed handler
+      Accounting.Infrastructure        EF Core, gap-free invoice numbering, RabbitMQ wiring
+      Accounting.API                   HTTP endpoints for invoices and the ledger
 tests/
-  BuildingBlocks.Domain.Tests
-  Ordering.Domain.Tests
-  Ordering.Application.Tests
+  BuildingBlocks.*.Tests
+  Ordering.Domain.Tests, Ordering.Application.Tests
+  Accounting.Domain.Tests, Accounting.Application.Tests
 ```
 
 Each service follows the same layering. Dependencies point inwards: `API -> Infrastructure -> Application -> Domain`. The domain layer has no dependency on any framework.
@@ -54,19 +63,35 @@ docker compose up --build
 
 | Service | Address |
 |---|---|
-| Ordering API | http://localhost:5001 |
-| API reference (Scalar) | http://localhost:5001/scalar |
+| Ordering API | http://localhost:5001/scalar |
+| Accounting API | http://localhost:5002/scalar |
+| RabbitMQ management | http://localhost:15672, user `guest`, password `guest` |
 | PostgreSQL | localhost:5432, user `postgres`, password `postgres` |
 
-The database schema is created by EF Core migrations when the API starts.
+Each API creates its database schema with EF Core migrations when it starts.
 
-### API from Visual Studio, database in Docker
+### APIs from Visual Studio, infrastructure in Docker
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres rabbitmq
 ```
 
-Then run `Ordering.API` from Visual Studio. It listens on http://localhost:5230 and opens the Scalar API reference. `Ordering.API.http` contains a ready-made request flow.
+Then run `Ordering.API` (http://localhost:5230) and `Accounting.API` (http://localhost:5240) from Visual Studio. Set both as startup projects to run them together. The `.http` files in each API project contain ready-made requests.
+
+### Try the whole flow
+
+Until the Discount service exists, its reply can be sent by hand from the RabbitMQ management UI.
+
+1. Create an order, add an item and place it with the Ordering API.
+2. Open http://localhost:15672, go to **Exchanges**, choose `ordermanagement.events` and open **Publish message**.
+3. Set **Routing key** to `discount.discount-applied.v1`, add the property `type` = `discount.discount-applied.v1`, and use this payload with your order id:
+
+   ```json
+   {"orderId": "<order id>", "amount": 10, "currency": "EUR", "couponCode": "SUMMER10", "description": "Summer sale"}
+   ```
+
+4. The order becomes `Confirmed`. Ordering publishes `OrderConfirmedV1` through its outbox.
+5. Accounting issues an invoice. Check `GET /api/invoices/by-order/{orderId}` and `GET /api/ledger/trial-balance` on the Accounting API.
 
 ### Build and test
 
@@ -79,6 +104,10 @@ dotnet test OrderManagement.slnx
 
 ```bash
 dotnet ef migrations add <Name> --project src/Services/Ordering/Ordering.Infrastructure --output-dir Persistence/Migrations
+```
+
+```bash
+dotnet ef migrations add <Name> --project src/Services/Accounting/Accounting.Infrastructure --output-dir Persistence/Migrations
 ```
 
 ## Ordering API
@@ -102,13 +131,36 @@ Errors are returned as ProblemDetails:
 | `409` | The order was changed by another request at the same time |
 | `422` | A business rule was violated, for example adding an item to a placed order |
 
+## Accounting API
+
+Invoices are created only from `OrderConfirmedV1` events. The API is read-only.
+
+| Method | Route | Result |
+|---|---|---|
+| `GET` | `/api/invoices?customerId=&page=&pageSize=` | `200` with a page of invoices |
+| `GET` | `/api/invoices/{invoiceId}` | `200` with the invoice, `404` if missing |
+| `GET` | `/api/invoices/by-order/{orderId}` | `200` with the invoice of an order, `404` if not issued yet |
+| `GET` | `/api/ledger/journal-entries?page=&pageSize=` | `200` with a page of journal entries |
+| `GET` | `/api/ledger/trial-balance` | `200` with debit and credit totals per account |
+
+## Messages
+
+| Event | Published by | Consumed by |
+|---|---|---|
+| `ordering.order-placed.v1` | Ordering | Discount (phase 4) |
+| `ordering.order-confirmed.v1` | Ordering | Accounting |
+| `ordering.order-rejected.v1` | Ordering | |
+| `ordering.order-cancelled.v1` | Ordering | Discount and Accounting (phase 5) |
+| `discount.discount-applied.v1` | Discount (phase 4) | Ordering |
+| `discount.coupon-rejected.v1` | Discount (phase 4) | Ordering |
+
 ## Roadmap
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Solution structure, building blocks, `Money`, Ordering domain and application layer | Done |
 | 2 | Ordering persistence with EF Core and PostgreSQL, HTTP API, Docker Compose | Done |
-| 3 | RabbitMQ integration, transactional outbox, Accounting service | Planned |
+| 3 | RabbitMQ integration, transactional outbox, Accounting service | Done |
 | 4 | Discount service and the place, discount, confirm flow | Planned |
 | 5 | Cancellation and compensation across services | Planned |
 | 6 | Retries, dead-letter queues, inbox, health checks, tracing | Planned |
@@ -120,3 +172,5 @@ Errors are returned as ProblemDetails:
 - There is no authentication yet.
 - Database credentials in `docker-compose.yml` and `appsettings.Development.json` are for local development only.
 - Migrations run on startup for convenience. A production deployment would run them as a separate step.
+- A consumer's queue is created when the service first starts. Events published before that are not delivered to it.
+- A message that fails is moved to a dead-letter queue straight away. Retries with backoff come in phase 6.
