@@ -6,6 +6,7 @@
     <Project Path="src/BuildingBlocks/BuildingBlocks.Domain/BuildingBlocks.Domain.csproj" />
     <Project Path="src/BuildingBlocks/BuildingBlocks.Messaging.RabbitMq/BuildingBlocks.Messaging.RabbitMq.csproj" />
     <Project Path="src/BuildingBlocks/BuildingBlocks.Messaging/BuildingBlocks.Messaging.csproj" />
+    <Project Path="src/BuildingBlocks/BuildingBlocks.Outbox/BuildingBlocks.Outbox.csproj" />
   </Folder>
   <Folder Name="/src/Services/" />
   <Folder Name="/src/Services/Accounting/">
@@ -13,6 +14,12 @@
     <Project Path="src/Services/Accounting/Accounting.Application/Accounting.Application.csproj" />
     <Project Path="src/Services/Accounting/Accounting.Domain/Accounting.Domain.csproj" />
     <Project Path="src/Services/Accounting/Accounting.Infrastructure/Accounting.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Discount/">
+    <Project Path="src/Services/Discount/Discount.API/Discount.API.csproj" />
+    <Project Path="src/Services/Discount/Discount.Application/Discount.Application.csproj" />
+    <Project Path="src/Services/Discount/Discount.Domain/Discount.Domain.csproj" />
+    <Project Path="src/Services/Discount/Discount.Infrastructure/Discount.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Services/Ordering/">
     <Project Path="src/Services/Ordering/Ordering.API/Ordering.API.csproj" />
@@ -26,6 +33,8 @@
     <Project Path="tests/BuildingBlocks.Application.Tests/BuildingBlocks.Application.Tests.csproj" />
     <Project Path="tests/BuildingBlocks.Domain.Tests/BuildingBlocks.Domain.Tests.csproj" />
     <Project Path="tests/BuildingBlocks.Messaging.Tests/BuildingBlocks.Messaging.Tests.csproj" />
+    <Project Path="tests/Discount.Application.Tests/Discount.Application.Tests.csproj" />
+    <Project Path="tests/Discount.Domain.Tests/Discount.Domain.Tests.csproj" />
     <Project Path="tests/Ordering.Application.Tests/Ordering.Application.Tests.csproj" />
     <Project Path="tests/Ordering.Domain.Tests/Ordering.Domain.Tests.csproj" />
   </Folder>

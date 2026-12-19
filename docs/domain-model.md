@@ -67,35 +67,66 @@
 
 ## Discount
 
-**Ubiquitous language:** Coupon, Coupon Code, Promotion, Redemption, Usage Limit, Validity Period, Minimum Order Amount.
+**Ubiquitous language:** Coupon, Coupon Code, Promotion, Redemption, Evaluation, Usage Limit, Validity Period, Minimum Order Amount.
+
+### Value objects
+
+| Value object | Rules |
+|---|---|
+| `CouponCode` | 3 to 50 letters, digits, `-` or `_`. Stored in upper case, so codes are case-insensitive. |
+| `DiscountValue` | A percentage (more than 0, at most 100) or a fixed amount in one currency. The discount is rounded to cents and never exceeds the subtotal. A percentage works for any currency; a fixed amount only for its own. |
+| `ValidityPeriod` | Starts at a UTC time (inclusive) and optionally ends (exclusive). |
 
 ### Aggregates
 
 **Coupon**
-- `CouponCode` (value object, unique, upper case)
-- `DiscountValue` (value object: a percentage or a fixed amount)
-- `ValidityPeriod` (value object)
-- `MaxRedemptions`, `MaxRedemptionsPerCustomer`, `MinimumOrderAmount`, `IsActive`
+- `CouponCode` (unique), description, `DiscountValue`, `ValidityPeriod`
+- `MinimumOrderAmount`, `MaxRedemptions`, `MaxRedemptionsPerCustomer` (all optional), `IsActive`
 - `RedemptionCount`, protected by optimistic concurrency
+- `Redeem` checks every rule again and creates the redemption
 
 **CouponRedemption**
-- `CouponId`, `OrderId`, `CustomerId`, `Status` (`Redeemed`, `Released`)
+- `CouponId`, `OrderId` (unique), `CustomerId`, discount amount, `Status` (`Redeemed`, `Released`)
 
 Redemptions are a separate aggregate on purpose. A popular coupon can be redeemed thousands of times, and loading every redemption to apply one coupon would make the aggregate too large. The coupon keeps a counter to protect the global limit; the per-customer limit is checked with a query.
 
 **Promotion**
-- An automatic discount, for example 10% off orders above a minimum subtotal.
+- An automatic discount, for example 5% off orders of at least 100 EUR: name, `DiscountValue`, `ValidityPeriod`, optional `MinimumOrderAmount`, `IsActive`.
+
+**DiscountEvaluation**
+- The discount decided for one order: the outcome (`Applied` or `CouponRejected`), the amount, the coupon or promotion that won, or the rejection reason.
+- At most one per order, so a redelivered `OrderPlaced` is ignored.
+- Raises the domain events that are published as `DiscountAppliedV1` and `CouponRejectedV1`.
+
+### Coupon rules
+
+A coupon is rejected, with the reason sent to Ordering, when:
+
+| Rule | Reason |
+|---|---|
+| No coupon has the code | `Coupon 'X' does not exist.` |
+| It was deactivated | `Coupon 'X' is not active.` |
+| Its period has not started or has ended | `... is not valid yet.` / `... has expired.` |
+| Its fixed amount or minimum is in another currency | `... cannot be used for USD orders.` |
+| The subtotal is below its minimum | `... requires a minimum order amount of 50.00 EUR.` |
+| `MaxRedemptions` is reached | `... has reached its redemption limit.` |
+| The customer reached `MaxRedemptionsPerCustomer` | `... has already been used the maximum number of times by this customer.` |
 
 ### Domain service: DiscountCalculator
 
-Takes the order snapshot (customer, subtotal, coupon code) and the active promotions, and returns the best single discount.
+Takes the order snapshot (customer, subtotal, coupon code), the coupon for that code and the active promotions, and returns one decision:
+
+1. A coupon that was entered but cannot be used rejects the order, even if a promotion would apply.
+2. Otherwise the largest single discount wins. Coupons and promotions do not stack.
+3. On a tie a promotion wins, so a limited coupon is not spent. A coupon that loses is not redeemed.
+4. When nothing applies, the discount is zero.
 
 ### Events
 
 | Consumes | Publishes |
 |---|---|
 | `OrderPlacedV1`: evaluate and redeem | `DiscountAppliedV1` (amount may be zero) |
-| `OrderCancelledV1`: release the redemption | `CouponRejectedV1` (with a reason) |
+| `OrderCancelledV1` (phase 5): release the redemption | `CouponRejectedV1` (with a reason) |
 
 ## Accounting
 

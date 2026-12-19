@@ -4,24 +4,24 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Ordering.Infrastructure.Persistence;
 
-namespace Ordering.Infrastructure.Outbox;
+namespace BuildingBlocks.Outbox;
 
-internal sealed class OutboxDispatcher : BackgroundService
+internal sealed class OutboxDispatcher<TDbContext> : BackgroundService
+	where TDbContext : DbContext
 {
 	private readonly IServiceScopeFactory _scopeFactory;
 	private readonly IEventBus _eventBus;
 	private readonly TimeProvider _timeProvider;
 	private readonly OutboxOptions _options;
-	private readonly ILogger<OutboxDispatcher> _logger;
+	private readonly ILogger<OutboxDispatcher<TDbContext>> _logger;
 
 	public OutboxDispatcher(
 		IServiceScopeFactory scopeFactory,
 		IEventBus eventBus,
 		TimeProvider timeProvider,
 		IOptions<OutboxOptions> options,
-		ILogger<OutboxDispatcher> logger)
+		ILogger<OutboxDispatcher<TDbContext>> logger)
 	{
 		_scopeFactory = scopeFactory;
 		_eventBus = eventBus;
@@ -69,19 +69,25 @@ internal sealed class OutboxDispatcher : BackgroundService
 	{
 		await using var scope = _scopeFactory.CreateAsyncScope();
 
-		var dbContext = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+		var dbContext = scope.ServiceProvider.GetRequiredService<TDbContext>();
 
 		await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-		var messages = await dbContext.OutboxMessages
-			.FromSql($"""
-				SELECT *
-				FROM ordering.outbox_messages
-				WHERE processed_on_utc IS NULL
-				ORDER BY occurred_on_utc
-				LIMIT {_options.BatchSize}
-				FOR UPDATE SKIP LOCKED
-				""")
+		// The table name comes from the EF model, never from input, so it is safe to inline.
+		// The batch size is passed as a parameter.
+		var sql = $$"""
+			SELECT *
+			FROM {{OutboxTableName(dbContext)}}
+			WHERE processed_on_utc IS NULL
+			ORDER BY occurred_on_utc
+			LIMIT {0}
+			FOR UPDATE SKIP LOCKED
+			""";
+
+		var messages = await dbContext.Set<OutboxMessage>()
+			.FromSqlRaw(
+				sql,
+				_options.BatchSize)
 			.ToListAsync(cancellationToken);
 
 		var published = 0;
@@ -123,5 +129,19 @@ internal sealed class OutboxDispatcher : BackgroundService
 		}
 
 		return published;
+	}
+
+	private static string OutboxTableName(DbContext dbContext)
+	{
+		var entityType = dbContext.Model.FindEntityType(typeof(OutboxMessage))
+			?? throw new InvalidOperationException(
+				$"{dbContext.GetType().Name} does not map {nameof(OutboxMessage)}. Apply {nameof(OutboxMessageConfiguration)} in OnModelCreating.");
+
+		var schema = entityType.GetSchema();
+		var table = entityType.GetTableName();
+
+		return schema is null
+			? $"\"{table}\""
+			: $"\"{schema}\".\"{table}\"";
 	}
 }

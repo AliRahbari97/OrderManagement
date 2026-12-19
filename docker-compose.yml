@@ -48,6 +48,23 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  discount-api:
+    build:
+      context: .
+      dockerfile: src/Services/Discount/Discount.API/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DiscountDb: "Host=postgres;Port=5432;Database=discount_db;Username=postgres;Password=postgres"
+      Database__MigrateOnStartup: "true"
+      RabbitMq__HostName: rabbitmq
+    ports:
+      - "5003:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   accounting-api:
     build:
       context: .
