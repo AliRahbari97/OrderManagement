@@ -1,0 +1,68 @@
+@baseUrl = http://localhost:5250
+
+# @name createCoupon
+POST {{baseUrl}}/api/coupons
+Content-Type: application/json
+
+{
+  "code": "SUMMER10",
+  "description": "Summer sale 10% off",
+  "discountType": "Percentage",
+  "value": 10,
+  "currency": "EUR",
+  "minimumOrderAmount": 50,
+  "maxRedemptions": 1000,
+  "maxRedemptionsPerCustomer": 1
+}
+
+###
+
+@couponId = {{createCoupon.response.body.$.couponId}}
+
+GET {{baseUrl}}/api/coupons/{{couponId}}
+
+###
+
+GET {{baseUrl}}/api/coupons?isActive=true&page=1&pageSize=20
+
+###
+
+POST {{baseUrl}}/api/coupons/{{couponId}}/deactivate
+
+###
+
+POST {{baseUrl}}/api/coupons/{{couponId}}/activate
+
+###
+
+# @name createPromotion
+POST {{baseUrl}}/api/promotions
+Content-Type: application/json
+
+{
+  "name": "5% off orders above 100 EUR",
+  "discountType": "Percentage",
+  "value": 5,
+  "currency": "EUR",
+  "minimumOrderAmount": 100
+}
+
+###
+
+@promotionId = {{createPromotion.response.body.$.promotionId}}
+
+GET {{baseUrl}}/api/promotions/{{promotionId}}
+
+###
+
+GET {{baseUrl}}/api/promotions
+
+###
+
+POST {{baseUrl}}/api/promotions/{{promotionId}}/deactivate
+
+###
+
+GET {{baseUrl}}/api/evaluations/by-order/00000000-0000-0000-0000-000000000000
+
+###
