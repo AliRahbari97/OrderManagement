@@ -1,15 +1,21 @@
-using Ordering.Application.Interfaces;
+using BuildingBlocks.Application.Persistence;
 
 namespace Ordering.Application.Tests.Fakes;
 
 public class FakeUnitOfWork : IUnitOfWork
 {
-	public int SaveCount { get; private set; }
-
-	public Task SaveChangesAsync(CancellationToken cancellationToken = default)
+	public Task BeginAsync(CancellationToken cancellationToken = default)
 	{
-		SaveCount++;
+		return Task.CompletedTask;
+	}
 
+	public Task CommitAsync(CancellationToken cancellationToken = default)
+	{
+		return Task.CompletedTask;
+	}
+
+	public Task RollbackAsync(CancellationToken cancellationToken = default)
+	{
 		return Task.CompletedTask;
 	}
 }

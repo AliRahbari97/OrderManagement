@@ -1,4 +1,4 @@
-using Ordering.Application.Abstractions;
+using BuildingBlocks.Application.Commands;
 using Ordering.Application.Interfaces;
 
 namespace Ordering.Application.Orders.Commands;

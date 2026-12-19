@@ -1,7 +1,8 @@
 using System.Reflection;
+using BuildingBlocks.Application.Commands.Decorators;
+using BuildingBlocks.Application.Commands;
+using BuildingBlocks.Application.Persistence;
 using Microsoft.Extensions.DependencyInjection;
-using Ordering.Application.Abstractions;
-using Ordering.Application.Abstractions.Decorators;
 using Ordering.Application.Interfaces;
 using Ordering.Application.Orders.Commands;
 using Ordering.Application.Tests.Fakes;

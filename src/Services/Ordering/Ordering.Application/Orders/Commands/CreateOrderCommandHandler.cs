@@ -1,4 +1,4 @@
-using Ordering.Application.Abstractions;
+using BuildingBlocks.Application.Commands;
 using Ordering.Application.Interfaces;
 using Ordering.Domain.Entities.Orders;
 using Ordering.Domain.ValueObjects;

@@ -1,3 +1,4 @@
+using BuildingBlocks.Application.Queries;
 using Microsoft.EntityFrameworkCore;
 using Ordering.Application.Orders.Queries;
 

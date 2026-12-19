@@ -3,13 +3,13 @@
 ## Context map
 
 ```
-            OrderPlaced / OrderCancelled
+          OrderPlacedV1 / OrderCancelledV1
    +----------+ ------------------------> +----------+
    | Ordering |                           | Discount |
    +----------+ <------------------------ +----------+
-        |        DiscountApplied / CouponRejected
+        |      DiscountAppliedV1 / CouponRejectedV1
         |
-        |  OrderConfirmed / OrderCancelled
+        |  OrderConfirmedV1 / OrderCancelledV1
         v
    +------------+
    | Accounting |
@@ -60,10 +60,10 @@
 
 | Publishes | Consumes |
 |---|---|
-| `OrderPlaced` (items, subtotal, coupon code) | `DiscountApplied` |
-| `OrderConfirmed` (subtotal, discount, total) | `CouponRejected` |
-| `OrderRejected` | |
-| `OrderCancelled` | |
+| `OrderPlacedV1` (lines, subtotal, coupon code) | `DiscountAppliedV1` |
+| `OrderConfirmedV1` (lines, subtotal, discount, total) | `CouponRejectedV1` |
+| `OrderRejectedV1` (reason) | |
+| `OrderCancelledV1` (whether the order was confirmed) | |
 
 ## Discount
 
@@ -94,8 +94,8 @@ Takes the order snapshot (customer, subtotal, coupon code) and the active promot
 
 | Consumes | Publishes |
 |---|---|
-| `OrderPlaced`: evaluate and redeem | `DiscountApplied` (amount may be zero) |
-| `OrderCancelled`: release the redemption | `CouponRejected` (with a reason) |
+| `OrderPlacedV1`: evaluate and redeem | `DiscountAppliedV1` (amount may be zero) |
+| `OrderCancelledV1`: release the redemption | `CouponRejectedV1` (with a reason) |
 
 ## Accounting
 
@@ -106,7 +106,8 @@ Financial records are never changed or deleted. A mistake or a cancellation is c
 ### Aggregates
 
 **Invoice**
-- `InvoiceNumber` (value object, sequential without gaps, for example `INV-2026-000123`)
+- `InvoiceNumber` (value object, sequential without gaps per year, for example `INV-2026-000123`)
+- At most one invoice per order
 - `OrderId`, `CustomerId` and a snapshot of the lines and amounts
 - Status: `Issued`, `Cancelled` (only through a credit note)
 
@@ -142,10 +143,14 @@ When the order is cancelled, a credit note is issued and the same entry is poste
 
 ### Events
 
-| Consumes | Publishes |
+| Consumes | Effect |
 |---|---|
-| `OrderConfirmed` | `InvoiceIssued` |
-| `OrderCancelled` | `CreditNoteIssued` |
+| `OrderConfirmedV1` | Issues the invoice and posts its journal entry |
+| `OrderCancelledV1` (phase 5) | Issues a credit note and posts the reversing entry |
+
+Accounting records `InvoiceIssued` as a domain event. It is not published yet because no other service needs it.
+
+The invoice recalculates its totals from the lines. If they do not match the total reported by Ordering, the message is rejected instead of posting a wrong amount.
 
 Messages can arrive out of order. `OrderCancelled` may reach Accounting before `OrderConfirmed`, so Accounting must handle a cancellation for an order it has not invoiced yet.
 

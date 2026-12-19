@@ -195,10 +195,14 @@ public class Order : AggregateRoot<Guid>
 			throw new DomainException(
 				"A rejected order cannot be cancelled.");
 
+		var wasConfirmed = Status == OrderStatus.Confirmed;
+
 		Status = OrderStatus.Cancelled;
 
 		RaiseDomainEvent(
-			new OrderCancelledDomainEvent(Id));
+			new OrderCancelledDomainEvent(
+				Id,
+				wasConfirmed));
 	}
 
 	private void EnsureDraft()

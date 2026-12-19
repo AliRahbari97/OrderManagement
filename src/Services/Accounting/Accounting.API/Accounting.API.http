@@ -1,0 +1,17 @@
+@baseUrl = http://localhost:5240
+
+GET {{baseUrl}}/api/invoices?page=1&pageSize=20
+
+###
+
+GET {{baseUrl}}/api/invoices/by-order/00000000-0000-0000-0000-000000000000
+
+###
+
+GET {{baseUrl}}/api/ledger/journal-entries
+
+###
+
+GET {{baseUrl}}/api/ledger/trial-balance
+
+###
