@@ -1,3 +1,5 @@
+using BuildingBlocks.Application.Queries;
+
 namespace Ordering.Application.Orders.Queries;
 
 public interface IOrderQueries

@@ -9,7 +9,10 @@
   </Folder>
   <Folder Name="/src/Services/" />
   <Folder Name="/src/Services/Accounting/">
+    <Project Path="src/Services/Accounting/Accounting.API/Accounting.API.csproj" />
+    <Project Path="src/Services/Accounting/Accounting.Application/Accounting.Application.csproj" />
     <Project Path="src/Services/Accounting/Accounting.Domain/Accounting.Domain.csproj" />
+    <Project Path="src/Services/Accounting/Accounting.Infrastructure/Accounting.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Services/Ordering/">
     <Project Path="src/Services/Ordering/Ordering.API/Ordering.API.csproj" />
@@ -18,6 +21,7 @@
     <Project Path="src/Services/Ordering/Ordering.Infrastructure/Ordering.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Accounting.Application.Tests/Accounting.Application.Tests.csproj" />
     <Project Path="tests/Accounting.Domain.Tests/Accounting.Domain.Tests.csproj" />
     <Project Path="tests/BuildingBlocks.Application.Tests/BuildingBlocks.Application.Tests.csproj" />
     <Project Path="tests/BuildingBlocks.Domain.Tests/BuildingBlocks.Domain.Tests.csproj" />

@@ -23,19 +23,19 @@ public static class DependencyInjection
 			.AsImplementedInterfaces()
 			.WithScopedLifetime());
 
-		services.Decorate(
+		services.TryDecorate(
 			typeof(ICommandHandler<>),
 			typeof(UnitOfWorkCommandHandlerDecorator<>));
 
-		services.Decorate(
+		services.TryDecorate(
 			typeof(ICommandHandler<,>),
 			typeof(UnitOfWorkCommandHandlerDecorator<,>));
 
-		services.Decorate(
+		services.TryDecorate(
 			typeof(ICommandHandler<>),
 			typeof(LoggingCommandHandlerDecorator<>));
 
-		services.Decorate(
+		services.TryDecorate(
 			typeof(ICommandHandler<,>),
 			typeof(LoggingCommandHandlerDecorator<,>));
 
