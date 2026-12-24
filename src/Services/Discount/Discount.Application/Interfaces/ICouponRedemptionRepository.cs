@@ -10,6 +10,10 @@ public interface ICouponRedemptionRepository
 		Guid customerId,
 		CancellationToken cancellationToken = default);
 
+	Task<CouponRedemption?> GetByOrderAsync(
+		Guid orderId,
+		CancellationToken cancellationToken = default);
+
 	Task AddAsync(
 		CouponRedemption redemption,
 		CancellationToken cancellationToken = default);

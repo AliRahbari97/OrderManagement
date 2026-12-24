@@ -13,6 +13,8 @@ public class EvaluateOrderDiscountCommandHandlerTests
 	private readonly FakeCouponRepository _coupons = new();
 	private readonly FakeCouponRedemptionRepository _redemptions = new();
 	private readonly FakePromotionRepository _promotions = new();
+	private readonly FakeOrderCancellationRepository _cancellations = new();
+	private readonly FakeTransactionLock _orderLock = new();
 	private readonly EvaluateOrderDiscountCommandHandler _handler;
 
 	public EvaluateOrderDiscountCommandHandlerTests()
@@ -22,6 +24,8 @@ public class EvaluateOrderDiscountCommandHandlerTests
 			_coupons,
 			_redemptions,
 			_promotions,
+			_cancellations,
+			_orderLock,
 			new FixedTimeProvider(Now));
 	}
 
@@ -133,6 +137,32 @@ public class EvaluateOrderDiscountCommandHandlerTests
 		Assert.Equal(0, coupon.RedemptionCount);
 		Assert.Empty(_redemptions.Redemptions);
 		Assert.Null(Assert.Single(_evaluations.Evaluations).AppliedCouponCode);
+	}
+
+	[Fact]
+	public async Task ShouldTakeTheOrderLockFirst()
+	{
+		var command = Command();
+
+		await _handler.Handle(command);
+
+		Assert.Equal(command.OrderId, Assert.Single(_orderLock.AcquiredKeys));
+	}
+
+	[Fact]
+	public async Task OrderAlreadyCancelled_ShouldNotEvaluateOrRedeem()
+	{
+		var coupon = Coupon();
+		_coupons.Coupons.Add(coupon);
+		var command = Command(couponCode: "SUMMER10");
+		_cancellations.Cancellations.Add(
+			Domain.Entities.Cancellations.OrderCancellation.Record(command.OrderId, command.CustomerId, null, Now));
+
+		await _handler.Handle(command);
+
+		Assert.Equal(0, coupon.RedemptionCount);
+		Assert.Empty(_redemptions.Redemptions);
+		Assert.Empty(_evaluations.Evaluations);
 	}
 
 	private static EvaluateOrderDiscountCommand Command(

@@ -73,6 +73,38 @@ namespace Discount.Infrastructure.Persistence.Migrations
                     b.ToTable("outbox_messages", "discount");
                 });
 
+            modelBuilder.Entity("Discount.Domain.Entities.Cancellations.OrderCancellation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CancelledOnUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_on_utc");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid?>("ReleasedRedemptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("released_redemption_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_order_cancellations");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_order_cancellations_order_id");
+
+                    b.ToTable("order_cancellations", "discount");
+                });
+
             modelBuilder.Entity("Discount.Domain.Entities.Coupons.Coupon", b =>
                 {
                     b.Property<Guid>("Id")
@@ -196,6 +228,10 @@ namespace Discount.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("RedeemedOnUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("redeemed_on_utc");
+
+                    b.Property<DateTime?>("ReleasedOnUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("released_on_utc");
 
                     b.Property<string>("Status")
                         .IsRequired()

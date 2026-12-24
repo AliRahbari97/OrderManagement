@@ -23,13 +23,27 @@ internal sealed class CouponRepository : ICouponRepository
 			cancellationToken);
 	}
 
-	public Task<Coupon?> GetByCodeAsync(
+	public async Task<Coupon?> LockByCodeAsync(
 		CouponCode code,
 		CancellationToken cancellationToken = default)
 	{
-		return _dbContext.Coupons.SingleOrDefaultAsync(
-			coupon => coupon.Code == code,
-			cancellationToken);
+		// Not composed further: EF would wrap the query, and the lock must stay on this statement.
+		var coupons = await _dbContext.Coupons
+			.FromSql($"SELECT * FROM discount.coupons WHERE code = {code.Value} FOR UPDATE")
+			.ToListAsync(cancellationToken);
+
+		return coupons.SingleOrDefault();
+	}
+
+	public async Task<Coupon?> LockByIdAsync(
+		Guid couponId,
+		CancellationToken cancellationToken = default)
+	{
+		var coupons = await _dbContext.Coupons
+			.FromSql($"SELECT * FROM discount.coupons WHERE id = {couponId} FOR UPDATE")
+			.ToListAsync(cancellationToken);
+
+		return coupons.SingleOrDefault();
 	}
 
 	public Task<bool> ExistsWithCodeAsync(

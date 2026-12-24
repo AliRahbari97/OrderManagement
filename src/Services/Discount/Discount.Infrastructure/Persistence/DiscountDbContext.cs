@@ -1,4 +1,5 @@
 using BuildingBlocks.Outbox;
+using Discount.Domain.Entities.Cancellations;
 using Discount.Domain.Entities.Coupons;
 using Discount.Domain.Entities.Evaluations;
 using Discount.Domain.Entities.Promotions;
@@ -22,6 +23,8 @@ public sealed class DiscountDbContext : DbContext
 	public DbSet<Promotion> Promotions => Set<Promotion>();
 
 	public DbSet<DiscountEvaluation> DiscountEvaluations => Set<DiscountEvaluation>();
+
+	public DbSet<OrderCancellation> OrderCancellations => Set<OrderCancellation>();
 
 	public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 

@@ -128,6 +128,8 @@ internal sealed class DiscountQueries : IDiscountQueries
 		Guid orderId,
 		CancellationToken cancellationToken = default)
 	{
+		var cancellations = _dbContext.OrderCancellations;
+
 		return _dbContext.DiscountEvaluations
 			.AsNoTracking()
 			.Where(evaluation => evaluation.OrderId == orderId)
@@ -144,7 +146,11 @@ internal sealed class DiscountQueries : IDiscountQueries
 				evaluation.AppliedCouponCode,
 				evaluation.PromotionId,
 				evaluation.RejectionReason,
-				evaluation.EvaluatedOnUtc))
+				evaluation.EvaluatedOnUtc,
+				cancellations
+					.Where(cancellation => cancellation.OrderId == evaluation.OrderId)
+					.Select(cancellation => (DateTime?)cancellation.CancelledOnUtc)
+					.FirstOrDefault()))
 			.SingleOrDefaultAsync(cancellationToken);
 	}
 }
