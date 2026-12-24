@@ -8,6 +8,7 @@ COPY src/BuildingBlocks/BuildingBlocks.Contracts/BuildingBlocks.Contracts.csproj
 COPY src/BuildingBlocks/BuildingBlocks.Messaging/BuildingBlocks.Messaging.csproj src/BuildingBlocks/BuildingBlocks.Messaging/
 COPY src/BuildingBlocks/BuildingBlocks.Messaging.RabbitMq/BuildingBlocks.Messaging.RabbitMq.csproj src/BuildingBlocks/BuildingBlocks.Messaging.RabbitMq/
 COPY src/BuildingBlocks/BuildingBlocks.Persistence/BuildingBlocks.Persistence.csproj src/BuildingBlocks/BuildingBlocks.Persistence/
+COPY src/BuildingBlocks/BuildingBlocks.ServiceDefaults/BuildingBlocks.ServiceDefaults.csproj src/BuildingBlocks/BuildingBlocks.ServiceDefaults/
 COPY src/Services/Accounting/Accounting.Domain/Accounting.Domain.csproj src/Services/Accounting/Accounting.Domain/
 COPY src/Services/Accounting/Accounting.Application/Accounting.Application.csproj src/Services/Accounting/Accounting.Application/
 COPY src/Services/Accounting/Accounting.Infrastructure/Accounting.Infrastructure.csproj src/Services/Accounting/Accounting.Infrastructure/

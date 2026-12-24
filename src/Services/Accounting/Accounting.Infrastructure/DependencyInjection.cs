@@ -34,6 +34,7 @@ public static class DependencyInjection
 		services.TryAddSingleton(TimeProvider.System);
 
 		services.AddEfCoreUnitOfWork<AccountingDbContext>();
+		services.AddDatabaseHealthCheck<AccountingDbContext>("postgresql");
 		services.AddPostgresTransactionLock<AccountingDbContext>();
 		services.AddScoped<IInvoiceRepository, InvoiceRepository>();
 		services.AddScoped<IJournalEntryRepository, JournalEntryRepository>();

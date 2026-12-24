@@ -35,6 +35,7 @@ public static class DependencyInjection
 		services.TryAddSingleton(TimeProvider.System);
 
 		services.AddEfCoreUnitOfWork<OrderingDbContext>();
+		services.AddDatabaseHealthCheck<OrderingDbContext>("postgresql");
 		services.AddScoped<IOrderRepository, OrderRepository>();
 		services.AddScoped<IOrderQueries, OrderQueries>();
 

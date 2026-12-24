@@ -36,6 +36,7 @@ public static class DependencyInjection
 		services.TryAddSingleton(TimeProvider.System);
 
 		services.AddEfCoreUnitOfWork<DiscountDbContext>();
+		services.AddDatabaseHealthCheck<DiscountDbContext>("postgresql");
 		services.AddPostgresTransactionLock<DiscountDbContext>();
 		services.AddScoped<ICouponRepository, CouponRepository>();
 		services.AddScoped<ICouponRedemptionRepository, CouponRedemptionRepository>();

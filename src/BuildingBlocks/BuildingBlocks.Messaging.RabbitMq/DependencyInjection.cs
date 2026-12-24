@@ -17,6 +17,9 @@ public static class DependencyInjection
 		services.AddSingleton<RabbitMqConnectionProvider>();
 		services.AddSingleton<IEventBus, RabbitMqEventBus>();
 
+		services.AddHealthChecks()
+			.AddCheck<RabbitMqHealthCheck>("rabbitmq", timeout: TimeSpan.FromSeconds(5));
+
 		return services;
 	}
 

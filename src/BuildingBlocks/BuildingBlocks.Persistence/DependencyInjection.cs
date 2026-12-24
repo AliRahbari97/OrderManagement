@@ -15,6 +15,18 @@ public static class DependencyInjection
 		return services;
 	}
 
+	/// <summary>Adds a readiness check that the database of <typeparamref name="TDbContext"/> answers.</summary>
+	public static IServiceCollection AddDatabaseHealthCheck<TDbContext>(
+		this IServiceCollection services,
+		string name)
+		where TDbContext : DbContext
+	{
+		services.AddHealthChecks()
+			.AddDbContextCheck<TDbContext>(name);
+
+		return services;
+	}
+
 	/// <summary>Registers <see cref="ITransactionLock"/> for a context that uses PostgreSQL.</summary>
 	public static IServiceCollection AddPostgresTransactionLock<TDbContext>(
 		this IServiceCollection services)
