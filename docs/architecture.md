@@ -20,10 +20,12 @@ Shared code lives in building blocks that every service references:
 | BuildingBlocks.Domain | `Entity`, `AggregateRoot`, `ValueObject`, `Money`, `DomainException` | Domain layers |
 | BuildingBlocks.Application | `ICommandHandler`, decorators, `IUnitOfWork`, `ITransactionLock`, paging | Application layers |
 | BuildingBlocks.Contracts | Versioned integration events | Application layers |
-| BuildingBlocks.Messaging | `IEventBus`, `IIntegrationEventHandler`, serialization | Application layers |
+| BuildingBlocks.Messaging | `IEventBus`, `IIntegrationEventHandler`, `IInbox`, `IDeadLetterQueues`, serialization, trace context | Application layers |
 | BuildingBlocks.Messaging.RabbitMq | RabbitMQ publisher, consumers, topology | Infrastructure layers |
 | BuildingBlocks.Persistence | `EfCoreUnitOfWork<TDbContext>`, `IBeforeCommitHook<TDbContext>`, `PostgresTransactionLock<TDbContext>` | Infrastructure layers |
 | BuildingBlocks.Outbox | Outbox message, writer and dispatcher for EF Core | Infrastructure layers |
+| BuildingBlocks.Inbox | Inbox message and recorder for EF Core | Infrastructure layers |
+| BuildingBlocks.ServiceDefaults | Tracing, health checks, dead-letter admin endpoints | API layers |
 
 Application layers never reference RabbitMQ. Only infrastructure does.
 
@@ -64,12 +66,13 @@ Handlers are discovered and decorated with Scrutor. A mediator library was not u
   discount.discount-applied.v1 --------> ordering.discount-applied
   discount.coupon-rejected.v1 ---------> ordering.coupon-rejected
 
-  Every queue has a <queue>.dead-letter queue behind the ordermanagement.dead-letter exchange.
+  Every queue also has retry queues <queue>.retry.5s, .retry.30s and .retry.2m, and a <queue>.dead-letter
+  queue behind the ordermanagement.dead-letter exchange.
 ```
 
 - Publishers send every event to one topic exchange. The routing key is the event name.
 - Each consumer owns one durable quorum queue per event it handles, named `<service>.<event>`. Several services can subscribe to the same event, each with its own queue.
-- A message whose handler fails is rejected and moved through the `ordermanagement.dead-letter` exchange into the queue's dead-letter queue. It is kept for inspection instead of being lost or blocking the queue.
+- A message whose handler fails is retried later and, if it keeps failing, moved into the queue's dead-letter queue (see [Retries and dead letters](#retries-and-dead-letters)). It is kept for inspection instead of being lost or blocking the queue.
 - Consumers use a prefetch of one, so each queue is processed one message at a time, in order.
 - Messages are persistent and published with publisher confirms: a publish succeeds only after RabbitMQ has stored the message.
 
@@ -96,11 +99,63 @@ This gives **at-least-once** delivery: an event is never lost, but may be delive
 
 ### Idempotent consumers
 
-Because delivery is at least once, every handler must tolerate duplicates. Accounting issues at most one invoice per order: the handler checks for an existing invoice first, and a unique index on `invoices.order_id` enforces it in the database. Applying the same discount result twice to an order has no effect either. Discount evaluates each order once: the handler checks for an existing evaluation first, and a unique index on `discount_evaluations.order_id` enforces it, so a redelivered `OrderPlaced` never redeems a coupon twice.
+Because delivery is at least once, every handler must tolerate duplicates. There are two layers.
 
-### Correlation
+**Inbox.** Every consumer records the message id and its queue in `inbox_messages`, as a before-commit hook in the same transaction as the handler's changes. Before handling a message, the consumer checks the inbox and acknowledges a duplicate without running the handler. If the handler fails, the record rolls back with its changes and the message is processed again. Two instances handling the same message at once collide on the key `(message_id, consumer)`; the loser's message is retried and then skipped. The key includes the consumer because several queues receive the same message.
 
-Every integration event about an order uses the order id as its AMQP correlation id. Consumers add the message id, event name and correlation id to their logging scope, so one order can be followed through every service.
+**Business keys.** The inbox protects against the same message twice, not against two different messages meaning the same thing, such as an event published again by hand with a new id. So each handler is also idempotent by its own business key. Accounting issues at most one invoice per order: the handler checks for an existing invoice first, and a unique index on `invoices.order_id` enforces it in the database. Applying the same discount result twice to an order has no effect either. Discount evaluates each order once: the handler checks for an existing evaluation first, and a unique index on `discount_evaluations.order_id` enforces it, so a redelivered `OrderPlaced` never redeems a coupon twice.
+
+### Correlation and tracing
+
+Every integration event about an order uses the order id as its AMQP correlation id. Consumers add the message id, event name, correlation id and attempt to their logging scope.
+
+Each service also traces with OpenTelemetry: HTTP requests, PostgreSQL commands, and every publish and consume. A trace normally breaks at an outbox, because the event is published later by a background job, not by the request. To keep it whole:
+
+1. When an event is raised, `OutgoingMessage` captures the current W3C trace context.
+2. The outbox stores it in `outbox_messages.trace_parent`.
+3. The dispatcher's publish span uses it as its parent and sends it in the `traceparent` AMQP header.
+4. The consumer's span is a child of the publish span, so the handler's database work, and the events it raises, join the same trace.
+
+One placed order is then a single trace in Jaeger (http://localhost:16686):
+
+```
+[ordering]   POST /api/orders/{orderId}/place
+[ordering]     ordering.order-placed.v1 publish
+[discount]       ordering.order-placed.v1 process
+[discount]         discount.discount-applied.v1 publish
+[ordering]           discount.discount-applied.v1 process
+[ordering]             ordering.order-confirmed.v1 publish
+[accounting]             ordering.order-confirmed.v1 process
+```
+
+Traces are exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Log entries carry the trace and span ids.
+
+### Retries and dead letters
+
+A handler can fail for a reason that goes away: the database restarts, a connection drops. Retrying at once would usually fail again, and retrying in process would block the queue, which is consumed one message at a time. So a failed message waits outside the queue:
+
+1. The consumer publishes a copy to the retry queue for the next delay, `<queue>.retry.5s`, then `.retry.30s`, then `.retry.2m`, with the `x-attempt` header increased. It acknowledges the original only after RabbitMQ confirms the copy.
+2. Nobody consumes a retry queue. Its fixed TTL expires the message, which is dead-lettered through the default exchange straight back to the original queue.
+3. After the last delay, the message goes to `<queue>.dead-letter`.
+
+One queue per delay keeps expiry in order: every message in a queue waits the same time, so none waits behind a longer delay. Waiting messages are stored by RabbitMQ, so they survive a restart of the service. The retry queues use at-least-once dead-lettering, so an expired message is moved, never dropped.
+
+A message that cannot be read (malformed JSON) is dead-lettered at once, since no retry can fix it. Every other failure is retried. A business rule failure will fail each time, but retrying it costs only a few delayed attempts, while treating a temporary failure as permanent would park a message that would have succeeded.
+
+The delays are set with `RabbitMq:RetryDelays`.
+
+**Dead-letter tooling.** `/admin/dead-letters` lists the service's dead-letter queues with their message counts. `GET /admin/dead-letters/{queue}` shows the messages with their attempts and reason, and `POST /admin/dead-letters/{queue}/replay` moves them back with a fresh attempt count. Replaying is safe because consumers are idempotent. Only the service's own queues can be reached. The endpoints are on in Development only, because there is no authentication yet.
+
+Peeking does not requeue messages. A quorum queue counts every requeue, and in RabbitMQ 4 it drops a message that reaches its delivery limit of 20; a dead-letter queue has nowhere further to send it. So a peeked message is published again to the back of the queue and the original acknowledged. As everywhere, the copy is confirmed before the original goes, so a failure duplicates a message rather than losing one.
+
+### Health checks
+
+| Endpoint | Checks | Use |
+|---|---|---|
+| `/health/live` | The process runs | Restart the service if it fails |
+| `/health/ready` | PostgreSQL and RabbitMQ answer within 5 seconds | Send traffic only while it passes |
+
+Both answer with JSON listing every check. The database check stops waiting at its deadline instead of only cancelling: against a frozen database, Npgsql's cancellation needs an answer too, the driver can block before returning its task, and closing the connection blocks as well. So the probe starts on the thread pool, uses a `DbContext` of its own, and is abandoned at the deadline. Without this, the readiness probe hung on exactly the failure it exists to report.
 
 ## Accounting
 
@@ -187,8 +242,6 @@ Both handlers therefore start with `ITransactionLock.AcquireAsync(orderId)`. In 
 
 ## Queries (CQRS)
 
-## Queries (CQRS)
-
 Reads do not go through aggregates. `IOrderQueries` projects directly from the database into DTOs with `AsNoTracking`, so a read never loads or tracks the domain model. Writes always go through the aggregate, so every business rule is enforced.
 
 Both sides use the same database. Separate read storage is not needed at this size.
@@ -241,8 +294,12 @@ A business rule violation is a `422`: the request is well formed, but the domain
 | Compensating Transaction | Coupon release, `CreditNote` and reversing entry | A cancellation is undone with new actions, never by changing history |
 | Tombstone | `OrderCancellation` in Discount and Accounting | A message that arrives after the cancellation it should precede is ignored |
 | Pessimistic Lock | `ITransactionLock` per order, `FOR UPDATE` on the coupon row | Concurrent messages wait for each other instead of missing or overwriting each other |
-| Dead Letter Channel | `.dead-letter` queues | A failing message is kept aside without blocking others |
-| Correlation Identifier | Order id as correlation id | One order can be traced across services |
+| Dead Letter Channel | `.dead-letter` queues and `/admin/dead-letters` | A message that keeps failing is kept aside, inspected and replayed, without blocking others |
+| Retry with Backoff | `.retry.<delay>` queues with a TTL | A temporary failure is retried later without blocking the queue |
+| Inbox | `inbox_messages`, `InboxRecorder` | A redelivered message is skipped, whatever its handler does |
+| Distributed Tracing | OpenTelemetry, `traceparent` through the outbox and AMQP headers | One order is one trace across every service |
+| Health Endpoint Monitoring | `/health/live`, `/health/ready` | Orchestrators restart a dead service and route around one that cannot work |
+| Correlation Identifier | Order id as correlation id | One order can be found in every service's logs |
 | Event-Carried State Transfer | `OrderConfirmedV1` with lines and amounts | Consumers do not call back into the publisher |
 | Builder | `JournalEntry.Builder` | An unbalanced journal entry cannot be built |
 | Domain Service | `SalesPosting`, `DiscountCalculator` | Rules that belong to no single aggregate: posting an invoice, choosing between a coupon and promotions |

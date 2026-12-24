@@ -20,7 +20,8 @@ Each service owns its own database and never reads another service's data. Servi
 - .NET 10, C#
 - PostgreSQL with EF Core (one database per service)
 - ASP.NET Core Minimal APIs, ProblemDetails, OpenAPI with Scalar
-- RabbitMQ with `RabbitMQ.Client`, transactional outbox and idempotent consumers
+- RabbitMQ with `RabbitMQ.Client`: transactional outbox, inbox, delayed retries and dead-letter queues
+- OpenTelemetry tracing with Jaeger, ASP.NET Core health checks
 - Docker Compose
 - xUnit
 
@@ -36,6 +37,8 @@ src/
     BuildingBlocks.Messaging.RabbitMq  RabbitMQ publisher, consumers and topology
     BuildingBlocks.Persistence         EF Core unit of work and per-key transaction lock
     BuildingBlocks.Outbox              Transactional outbox for EF Core: writer and dispatcher
+    BuildingBlocks.Inbox               Inbox for EF Core: skips messages a consumer already processed
+    BuildingBlocks.ServiceDefaults     Tracing, health checks and dead-letter endpoints for every API
   Services/
     Ordering/
       Ordering.Domain                  Order aggregate, value objects, domain events
@@ -75,6 +78,7 @@ docker compose up --build
 | Accounting API | http://localhost:5002/scalar |
 | Discount API | http://localhost:5003/scalar |
 | RabbitMQ management | http://localhost:15672, user `guest`, password `guest` |
+| Jaeger (traces) | http://localhost:16686 |
 | PostgreSQL | localhost:5432, user `postgres`, password `postgres` |
 
 Each API creates its database schema with EF Core migrations when it starts.
@@ -82,7 +86,7 @@ Each API creates its database schema with EF Core migrations when it starts.
 ### APIs from Visual Studio, infrastructure in Docker
 
 ```bash
-docker compose up -d postgres rabbitmq
+docker compose up -d postgres rabbitmq jaeger
 ```
 
 Then run `Ordering.API` (http://localhost:5230), `Discount.API` (http://localhost:5250) and `Accounting.API` (http://localhost:5240) from Visual Studio. Set all three as startup projects to run them together. The `.http` files in each API project contain ready-made requests.
@@ -194,6 +198,22 @@ Discounts for orders are only evaluated from `OrderPlacedV1` events. The API man
 
 `discountType` is `Percentage` or `FixedAmount`. `currency` is required for a fixed amount and for a minimum order amount. `startsOn` defaults to now; without `endsOn` the coupon or promotion does not expire.
 
+## Operations
+
+Every API has the same operational endpoints:
+
+| Method | Route | Result |
+|---|---|---|
+| `GET` | `/health/live` | `200` while the process runs |
+| `GET` | `/health/ready` | `200` when PostgreSQL and RabbitMQ answer, `503` with the failing check otherwise |
+| `GET` | `/admin/dead-letters` | `200` with each consumed queue and the number of messages in its dead-letter queue |
+| `GET` | `/admin/dead-letters/{queue}?limit=` | `200` with the dead-lettered messages, their attempts and reason |
+| `POST` | `/admin/dead-letters/{queue}/replay?limit=` | `200` with the number of messages moved back to the queue |
+
+The dead-letter endpoints are on in Development only (`DeadLetters:AdminEndpoints`).
+
+A failed message is retried after 5 seconds, 30 seconds and 2 minutes (`RabbitMq:RetryDelays`), then moved to `<queue>.dead-letter`. To see a trace, place an order and open Jaeger at http://localhost:16686, service `ordering`.
+
 ## Messages
 
 | Event | Published by | Consumed by |
@@ -214,7 +234,7 @@ Discounts for orders are only evaluated from `OrderPlacedV1` events. The API man
 | 3 | RabbitMQ integration, transactional outbox, Accounting service | Done |
 | 4 | Discount service and the place, discount, confirm flow | Done |
 | 5 | Cancellation and compensation across services | Done |
-| 6 | Retries, dead-letter queues, inbox, health checks, tracing | Planned |
+| 6 | Retries, dead-letter queues, inbox, health checks, tracing | Done |
 
 ## Known limitations
 
@@ -224,6 +244,8 @@ Discounts for orders are only evaluated from `OrderPlacedV1` events. The API man
 - Database credentials in `docker-compose.yml` and `appsettings.Development.json` are for local development only.
 - Migrations run on startup for convenience. A production deployment would run them as a separate step.
 - A consumer's queue is created when the service first starts. Events published before that are not delivered to it.
-- A message that fails is moved to a dead-letter queue straight away. Retries with backoff come in phase 6.
-- A dead-lettered message stays in its `.dead-letter` queue until someone moves it back. Its handlers are idempotent, so replaying it is safe; tooling for that comes in phase 6.
+- The dead-letter admin endpoints have no authentication, so they are on in Development only.
+- Processed rows in `outbox_messages` and `inbox_messages` are kept forever. A production system would delete them after a retention period.
+- Every failure except an unreadable message is retried, including business rule failures that will fail each time.
+- Every trace is recorded. A busy production system would sample.
 - A credit note always cancels the whole invoice. Partial refunds are out of scope.
