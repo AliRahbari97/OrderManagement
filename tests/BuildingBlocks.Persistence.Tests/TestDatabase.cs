@@ -1,4 +1,5 @@
 using BuildingBlocks.Domain;
+using BuildingBlocks.Inbox;
 using BuildingBlocks.Outbox;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -56,6 +57,7 @@ public sealed class TestDbContext : DbContext
 		});
 
 		modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
+		modelBuilder.ApplyConfiguration(new InboxMessageConfiguration());
 	}
 }
 

@@ -1,4 +1,5 @@
 using BuildingBlocks.Contracts.Discount;
+using BuildingBlocks.Inbox;
 using BuildingBlocks.Messaging.RabbitMq;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Persistence;
@@ -35,6 +36,7 @@ public static class DependencyInjection
 		services.TryAddSingleton(TimeProvider.System);
 
 		services.AddEfCoreUnitOfWork<OrderingDbContext>();
+		services.AddInbox<OrderingDbContext>();
 		services.AddDatabaseHealthCheck<OrderingDbContext>("postgresql");
 		services.AddScoped<IOrderRepository, OrderRepository>();
 		services.AddScoped<IOrderQueries, OrderQueries>();

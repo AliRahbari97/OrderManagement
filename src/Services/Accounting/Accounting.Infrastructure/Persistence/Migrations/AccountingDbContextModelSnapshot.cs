@@ -379,6 +379,37 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.ToTable("document_number_counters", "accounting");
                 });
 
+            modelBuilder.Entity("BuildingBlocks.Inbox.InboxMessage", b =>
+                {
+                    b.Property<string>("MessageId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("Consumer")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("consumer");
+
+                    b.Property<string>("EventName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("event_name");
+
+                    b.Property<DateTime>("ProcessedOnUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_on_utc");
+
+                    b.HasKey("MessageId", "Consumer")
+                        .HasName("pk_inbox_messages");
+
+                    b.HasIndex("ProcessedOnUtc")
+                        .HasDatabaseName("ix_inbox_messages_processed_on_utc");
+
+                    b.ToTable("inbox_messages", "accounting");
+                });
+
             modelBuilder.Entity("Accounting.Domain.Entities.Invoices.InvoiceLine", b =>
                 {
                     b.HasOne("Accounting.Domain.Entities.Invoices.Invoice", null)

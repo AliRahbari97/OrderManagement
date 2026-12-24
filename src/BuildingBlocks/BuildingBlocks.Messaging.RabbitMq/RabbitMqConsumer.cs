@@ -149,6 +149,26 @@ internal sealed class RabbitMqConsumer<TEvent> : BackgroundService
 
 			await using var scope = _scopeFactory.CreateAsyncScope();
 
+			scope.ServiceProvider.GetRequiredService<IncomingMessageAccessor>().Current = context;
+
+			var inbox = scope.ServiceProvider.GetService<IInbox>();
+
+			if (inbox is not null && !string.IsNullOrEmpty(context.MessageId) &&
+				await inbox.HasProcessedAsync(context, stoppingToken))
+			{
+				await channel.BasicAckAsync(
+					delivery.DeliveryTag,
+					multiple: false,
+					stoppingToken);
+
+				_logger.LogInformation(
+					"Skipped {EventName} {MessageId}: already processed",
+					context.EventName,
+					context.MessageId);
+
+				return;
+			}
+
 			var handler = scope.ServiceProvider.GetRequiredService<IIntegrationEventHandler<TEvent>>();
 
 			await handler.HandleAsync(

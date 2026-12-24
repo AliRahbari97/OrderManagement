@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\BuildingBlocks\BuildingBlocks.Inbox\BuildingBlocks.Inbox.csproj" />
     <ProjectReference Include="..\..\src\BuildingBlocks\BuildingBlocks.Outbox\BuildingBlocks.Outbox.csproj" />
     <ProjectReference Include="..\..\src\BuildingBlocks\BuildingBlocks.Persistence\BuildingBlocks.Persistence.csproj" />
   </ItemGroup>

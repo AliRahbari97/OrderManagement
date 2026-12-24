@@ -1,6 +1,7 @@
 using BuildingBlocks.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 namespace BuildingBlocks.Messaging.RabbitMq;
@@ -17,6 +18,7 @@ public static class DependencyInjection
 		services.AddSingleton<RabbitMqConnectionProvider>();
 		services.AddSingleton<IEventBus, RabbitMqEventBus>();
 		services.AddSingleton<IDeadLetterQueues, RabbitMqDeadLetterQueues>();
+		services.TryAddScoped<IncomingMessageAccessor>();
 
 		services.AddHealthChecks()
 			.AddCheck<RabbitMqHealthCheck>("rabbitmq", timeout: TimeSpan.FromSeconds(5));

@@ -1,3 +1,4 @@
+using BuildingBlocks.Inbox;
 using Accounting.Domain.Entities.Cancellations;
 using Accounting.Domain.Entities.CreditNotes;
 using Accounting.Domain.Entities.Invoices;
@@ -28,5 +29,6 @@ public sealed class AccountingDbContext : DbContext
 		modelBuilder.HasDefaultSchema(Schema);
 
 		modelBuilder.ApplyConfigurationsFromAssembly(typeof(AccountingDbContext).Assembly);
+		modelBuilder.ApplyConfiguration(new InboxMessageConfiguration());
 	}
 }
