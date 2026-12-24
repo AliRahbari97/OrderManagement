@@ -34,7 +34,7 @@ src/
     BuildingBlocks.Contracts           Versioned integration events shared between services
     BuildingBlocks.Messaging           Messaging abstractions: IEventBus, IIntegrationEventHandler
     BuildingBlocks.Messaging.RabbitMq  RabbitMQ publisher, consumers and topology
-    BuildingBlocks.Persistence         EF Core unit of work shared by every service
+    BuildingBlocks.Persistence         EF Core unit of work and per-key transaction lock
     BuildingBlocks.Outbox              Transactional outbox for EF Core: writer and dispatcher
   Services/
     Ordering/
@@ -44,14 +44,14 @@ src/
       Ordering.API                     HTTP endpoints
     Discount/
       Discount.Domain                  Coupon, CouponRedemption, Promotion, DiscountEvaluation, DiscountCalculator
-      Discount.Application             Coupon and promotion management, OrderPlaced handler, queries
+      Discount.Application             Coupon and promotion management, OrderPlaced and OrderCancelled handlers
       Discount.Infrastructure          EF Core, transactional outbox, RabbitMQ wiring
       Discount.API                     HTTP endpoints for coupons, promotions and evaluations
     Accounting/
-      Accounting.Domain                Invoice and JournalEntry aggregates, chart of accounts, posting
-      Accounting.Application           Invoice issuing, queries, OrderConfirmed handler
-      Accounting.Infrastructure        EF Core, gap-free invoice numbering, RabbitMQ wiring
-      Accounting.API                   HTTP endpoints for invoices and the ledger
+      Accounting.Domain                Invoice, CreditNote and JournalEntry aggregates, chart of accounts, posting
+      Accounting.Application           Invoicing and crediting, queries, OrderConfirmed and OrderCancelled handlers
+      Accounting.Infrastructure        EF Core, gap-free document numbering, RabbitMQ wiring
+      Accounting.API                   HTTP endpoints for invoices, credit notes and the ledger
 tests/
   BuildingBlocks.*.Tests             BuildingBlocks.Persistence.Tests runs on in-memory SQLite
   Ordering.Domain.Tests, Ordering.Application.Tests
@@ -114,6 +114,8 @@ Other outcomes to try:
 | Place an order with an unknown code | `Rejected`: the coupon does not exist |
 | Create a promotion, then place an order without a coupon | `Confirmed` with the promotion's discount |
 | Place an order without a coupon when no promotion applies | `Confirmed` with a discount of 0 |
+| Cancel a confirmed order (`POST /api/orders/{orderId}/cancel`) | The coupon use is given back (`redemptionCount` drops), the invoice is `Cancelled` and a credit note `CN-…` reverses it (`GET /api/credit-notes/by-order/{orderId}`) |
+| Cancel an order while it is still `Placed` | No invoice is ever issued, and a coupon redeemed for it is given back |
 
 ### Build and test
 
@@ -159,13 +161,16 @@ Errors are returned as ProblemDetails:
 
 ## Accounting API
 
-Invoices are created only from `OrderConfirmedV1` events. The API is read-only.
+Invoices are created only from `OrderConfirmedV1` events and credit notes only from `OrderCancelledV1` events. The API is read-only.
 
 | Method | Route | Result |
 |---|---|---|
 | `GET` | `/api/invoices?customerId=&page=&pageSize=` | `200` with a page of invoices |
 | `GET` | `/api/invoices/{invoiceId}` | `200` with the invoice, `404` if missing |
 | `GET` | `/api/invoices/by-order/{orderId}` | `200` with the invoice of an order, `404` if not issued yet |
+| `GET` | `/api/credit-notes?customerId=&page=&pageSize=` | `200` with a page of credit notes |
+| `GET` | `/api/credit-notes/{creditNoteId}` | `200` with the credit note, `404` if missing |
+| `GET` | `/api/credit-notes/by-order/{orderId}` | `200` with the credit note of an order, `404` if none |
 | `GET` | `/api/ledger/journal-entries?page=&pageSize=` | `200` with a page of journal entries |
 | `GET` | `/api/ledger/trial-balance` | `200` with debit and credit totals per account |
 
@@ -185,7 +190,7 @@ Discounts for orders are only evaluated from `OrderPlacedV1` events. The API man
 | `GET` | `/api/promotions/{promotionId}` | `200` with the promotion, `404` if missing |
 | `POST` | `/api/promotions/{promotionId}/activate` | `204` |
 | `POST` | `/api/promotions/{promotionId}/deactivate` | `204` |
-| `GET` | `/api/evaluations/by-order/{orderId}` | `200` with the discount decided for an order, `404` if not evaluated yet |
+| `GET` | `/api/evaluations/by-order/{orderId}` | `200` with the discount decided for an order and when it was cancelled, `404` if not evaluated |
 
 `discountType` is `Percentage` or `FixedAmount`. `currency` is required for a fixed amount and for a minimum order amount. `startsOn` defaults to now; without `endsOn` the coupon or promotion does not expire.
 
@@ -196,7 +201,7 @@ Discounts for orders are only evaluated from `OrderPlacedV1` events. The API man
 | `ordering.order-placed.v1` | Ordering | Discount |
 | `ordering.order-confirmed.v1` | Ordering | Accounting |
 | `ordering.order-rejected.v1` | Ordering | |
-| `ordering.order-cancelled.v1` | Ordering | Discount and Accounting (phase 5) |
+| `ordering.order-cancelled.v1` | Ordering | Discount and Accounting |
 | `discount.discount-applied.v1` | Discount | Ordering |
 | `discount.coupon-rejected.v1` | Discount | Ordering |
 
@@ -208,7 +213,7 @@ Discounts for orders are only evaluated from `OrderPlacedV1` events. The API man
 | 2 | Ordering persistence with EF Core and PostgreSQL, HTTP API, Docker Compose | Done |
 | 3 | RabbitMQ integration, transactional outbox, Accounting service | Done |
 | 4 | Discount service and the place, discount, confirm flow | Done |
-| 5 | Cancellation and compensation across services | Planned |
+| 5 | Cancellation and compensation across services | Done |
 | 6 | Retries, dead-letter queues, inbox, health checks, tracing | Planned |
 
 ## Known limitations
@@ -220,5 +225,5 @@ Discounts for orders are only evaluated from `OrderPlacedV1` events. The API man
 - Migrations run on startup for convenience. A production deployment would run them as a separate step.
 - A consumer's queue is created when the service first starts. Events published before that are not delivered to it.
 - A message that fails is moved to a dead-letter queue straight away. Retries with backoff come in phase 6.
-- Two Discount instances redeeming the same coupon at the same moment conflict on the coupon's row version. The losing message goes to the dead-letter queue until retries arrive in phase 6. With one instance, messages are processed one at a time and this cannot happen.
-- Cancelling an order does not release its coupon redemption yet. That is phase 5.
+- A dead-lettered message stays in its `.dead-letter` queue until someone moves it back. Its handlers are idempotent, so replaying it is safe; tooling for that comes in phase 6.
+- A credit note always cancels the whole invoice. Partial refunds are out of scope.
