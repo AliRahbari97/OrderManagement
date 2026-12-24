@@ -8,7 +8,7 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.AddServiceDefaults();
+builder.AddServiceDefaults("accounting");
 
 builder.Services.AddAccountingApplication();
 builder.Services.AddAccountingInfrastructure(builder.Configuration);

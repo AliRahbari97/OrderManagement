@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using BuildingBlocks.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -135,6 +137,19 @@ internal sealed class RabbitMqConsumer<TEvent> : BackgroundService
 			_queueName,
 			RetryPolicy.ReadAttempt(delivery.BasicProperties.Headers));
 
+		// The span is a child of the publisher's, so the handler's work (and anything it publishes) joins the trace.
+		using var activity = MessagingTelemetry.Source.StartActivity(
+			$"{context.EventName} process",
+			ActivityKind.Consumer,
+			MessagingTelemetry.ParentFrom(TraceParentOf(delivery.BasicProperties.Headers)));
+
+		activity?.SetTag("messaging.system", "rabbitmq");
+		activity?.SetTag("messaging.operation.type", "process");
+		activity?.SetTag("messaging.destination.name", _queueName);
+		activity?.SetTag("messaging.message.id", context.MessageId);
+		activity?.SetTag("messaging.message.conversation_id", context.CorrelationId);
+		activity?.SetTag("messaging.rabbitmq.attempt", context.Attempt);
+
 		using var logScope = _logger.BeginScope(new Dictionary<string, object?>
 		{
 			["MessageId"] = context.MessageId,
@@ -188,6 +203,9 @@ internal sealed class RabbitMqConsumer<TEvent> : BackgroundService
 		}
 		catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
 		{
+			activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+			activity?.AddException(exception);
+
 			await HandleFailureAsync(
 				channel,
 				retryChannel,
@@ -263,6 +281,19 @@ internal sealed class RabbitMqConsumer<TEvent> : BackgroundService
 				requeue: true,
 				CancellationToken.None);
 		}
+	}
+
+	private static string? TraceParentOf(IDictionary<string, object?>? headers)
+	{
+		if (headers is null || !headers.TryGetValue(MessagingTelemetry.TraceParentHeader, out var value))
+			return null;
+
+		return value switch
+		{
+			byte[] bytes => Encoding.UTF8.GetString(bytes),
+			string text => text,
+			_ => null
+		};
 	}
 
 	private static BasicProperties RetryProperties(

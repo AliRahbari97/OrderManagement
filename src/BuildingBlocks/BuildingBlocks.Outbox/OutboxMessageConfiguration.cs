@@ -23,6 +23,9 @@ public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outbox
 		builder.Property(message => message.CorrelationId)
 			.HasMaxLength(100);
 
+		builder.Property(message => message.TraceParent)
+			.HasMaxLength(100);
+
 		builder.Property(message => message.LastError)
 			.HasMaxLength(2000);
 

@@ -9,7 +9,7 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.AddServiceDefaults();
+builder.AddServiceDefaults("discount");
 
 builder.Services.AddDiscountApplication();
 builder.Services.AddDiscountInfrastructure(builder.Configuration);

@@ -31,6 +31,12 @@ services:
       timeout: 10s
       retries: 10
 
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+
   ordering-api:
     build:
       context: .
@@ -40,6 +46,7 @@ services:
       ConnectionStrings__OrderingDb: "Host=postgres;Port=5432;Database=ordering_db;Username=postgres;Password=postgres"
       Database__MigrateOnStartup: "true"
       RabbitMq__HostName: rabbitmq
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
     ports:
       - "5001:8080"
     depends_on:
@@ -57,6 +64,7 @@ services:
       ConnectionStrings__DiscountDb: "Host=postgres;Port=5432;Database=discount_db;Username=postgres;Password=postgres"
       Database__MigrateOnStartup: "true"
       RabbitMq__HostName: rabbitmq
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
     ports:
       - "5003:8080"
     depends_on:
@@ -74,6 +82,7 @@ services:
       ConnectionStrings__AccountingDb: "Host=postgres;Port=5432;Database=accounting_db;Username=postgres;Password=postgres"
       Database__MigrateOnStartup: "true"
       RabbitMq__HostName: rabbitmq
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
     ports:
       - "5002:8080"
     depends_on:
