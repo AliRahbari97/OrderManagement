@@ -1,3 +1,4 @@
+using BuildingBlocks.ServiceDefaults;
 using Accounting.API.Endpoints;
 using Accounting.API.ErrorHandling;
 using Accounting.Application;
@@ -6,6 +7,8 @@ using Accounting.Infrastructure;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddServiceDefaults("accounting");
 
 builder.Services.AddAccountingApplication();
 builder.Services.AddAccountingInfrastructure(builder.Configuration);
@@ -28,5 +31,6 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 	await app.Services.MigrateAccountingDatabaseAsync();
 
 app.MapAccountingEndpoints();
+app.MapServiceDefaults();
 
 app.Run();

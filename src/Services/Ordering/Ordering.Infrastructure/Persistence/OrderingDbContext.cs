@@ -1,3 +1,4 @@
+using BuildingBlocks.Inbox;
 using BuildingBlocks.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Ordering.Domain.Entities.Orders;
@@ -23,6 +24,7 @@ public sealed class OrderingDbContext : DbContext
 		modelBuilder.HasDefaultSchema(Schema);
 
 		modelBuilder.ApplyConfigurationsFromAssembly(typeof(OrderingDbContext).Assembly);
+		modelBuilder.ApplyConfiguration(new InboxMessageConfiguration());
 		modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
 	}
 

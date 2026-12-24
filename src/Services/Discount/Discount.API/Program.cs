@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using BuildingBlocks.ServiceDefaults;
 using Discount.API.Endpoints;
 using Discount.API.ErrorHandling;
 using Discount.Application;
@@ -7,6 +8,8 @@ using Discount.Infrastructure;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddServiceDefaults("discount");
 
 builder.Services.AddDiscountApplication();
 builder.Services.AddDiscountInfrastructure(builder.Configuration);
@@ -31,5 +34,6 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 	await app.Services.MigrateDiscountDatabaseAsync();
 
 app.MapDiscountEndpoints();
+app.MapServiceDefaults();
 
 app.Run();

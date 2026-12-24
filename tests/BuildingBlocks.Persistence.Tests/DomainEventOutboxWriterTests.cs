@@ -41,6 +41,20 @@ public sealed class DomainEventOutboxWriterTests : IDisposable
 	}
 
 	[Fact]
+	public void TraceParent_ShouldSurviveTheOutbox()
+	{
+		var message = new OutgoingMessage(
+			Guid.CreateVersion7(),
+			"test.widget-created.v1",
+			"{}",
+			Now,
+			"correlation",
+			"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+
+		Assert.Equal(message, OutboxMessage.From(message).ToOutgoingMessage());
+	}
+
+	[Fact]
 	public async Task EventsTheMapperIgnores_ShouldNotBeStored()
 	{
 		await using var context = _database.CreateContext();

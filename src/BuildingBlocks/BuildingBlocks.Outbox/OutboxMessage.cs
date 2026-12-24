@@ -20,6 +20,8 @@ public sealed class OutboxMessage
 
 	public string? CorrelationId { get; private set; }
 
+	public string? TraceParent { get; private set; }
+
 	public DateTime OccurredOnUtc { get; private set; }
 
 	public DateTime? ProcessedOnUtc { get; private set; }
@@ -36,6 +38,7 @@ public sealed class OutboxMessage
 			EventName = message.EventName,
 			Payload = message.Payload,
 			CorrelationId = message.CorrelationId,
+			TraceParent = message.TraceParent,
 			OccurredOnUtc = message.OccurredOnUtc
 		};
 	}
@@ -47,7 +50,8 @@ public sealed class OutboxMessage
 			EventName,
 			Payload,
 			OccurredOnUtc,
-			CorrelationId);
+			CorrelationId,
+			TraceParent);
 	}
 
 	public void MarkProcessed(DateTime processedOnUtc)

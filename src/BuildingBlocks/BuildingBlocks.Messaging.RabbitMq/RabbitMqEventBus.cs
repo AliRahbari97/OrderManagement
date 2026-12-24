@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
@@ -23,6 +24,20 @@ internal sealed class RabbitMqEventBus : IEventBus, IAsyncDisposable
 		OutgoingMessage message,
 		CancellationToken cancellationToken = default)
 	{
+		// Continues the trace the event was raised in, even when the outbox publishes it much later.
+		using var activity = MessagingTelemetry.Source.StartActivity(
+			$"{message.EventName} publish",
+			ActivityKind.Producer,
+			MessagingTelemetry.ParentFrom(message.TraceParent));
+
+		activity?.SetTag("messaging.system", "rabbitmq");
+		activity?.SetTag("messaging.operation.type", "send");
+		activity?.SetTag("messaging.destination.name", _options.Exchange);
+		activity?.SetTag("messaging.rabbitmq.destination.routing_key", message.EventName);
+		activity?.SetTag("messaging.message.id", message.MessageId.ToString());
+
+		var traceParent = activity?.Id ?? message.TraceParent;
+
 		await _lock.WaitAsync(cancellationToken);
 
 		try
@@ -36,7 +51,10 @@ internal sealed class RabbitMqEventBus : IEventBus, IAsyncDisposable
 				ContentType = "application/json",
 				DeliveryMode = DeliveryModes.Persistent,
 				CorrelationId = message.CorrelationId,
-				Timestamp = new AmqpTimestamp(new DateTimeOffset(message.OccurredOnUtc).ToUnixTimeSeconds())
+				Timestamp = new AmqpTimestamp(new DateTimeOffset(message.OccurredOnUtc).ToUnixTimeSeconds()),
+				Headers = traceParent is null
+					? null
+					: new Dictionary<string, object?> { [MessagingTelemetry.TraceParentHeader] = traceParent }
 			};
 
 			await channel.BasicPublishAsync(
@@ -47,8 +65,10 @@ internal sealed class RabbitMqEventBus : IEventBus, IAsyncDisposable
 				body: Encoding.UTF8.GetBytes(message.Payload),
 				cancellationToken: cancellationToken);
 		}
-		catch
+		catch (Exception exception)
 		{
+			activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+
 			await ResetChannelAsync();
 
 			throw;

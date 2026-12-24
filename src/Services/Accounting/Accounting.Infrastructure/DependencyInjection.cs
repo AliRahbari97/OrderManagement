@@ -6,6 +6,7 @@ using Accounting.Infrastructure.Persistence.Queries;
 using Accounting.Infrastructure.Persistence.Repositories;
 using Accounting.Infrastructure.Persistence;
 using BuildingBlocks.Contracts.Ordering;
+using BuildingBlocks.Inbox;
 using BuildingBlocks.Messaging.RabbitMq;
 using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Configuration;
@@ -34,6 +35,8 @@ public static class DependencyInjection
 		services.TryAddSingleton(TimeProvider.System);
 
 		services.AddEfCoreUnitOfWork<AccountingDbContext>();
+		services.AddInbox<AccountingDbContext>();
+		services.AddDatabaseHealthCheck<AccountingDbContext>("postgresql");
 		services.AddPostgresTransactionLock<AccountingDbContext>();
 		services.AddScoped<IInvoiceRepository, InvoiceRepository>();
 		services.AddScoped<IJournalEntryRepository, JournalEntryRepository>();

@@ -1,3 +1,4 @@
+using BuildingBlocks.ServiceDefaults;
 using Ordering.API.Endpoints;
 using Ordering.API.ErrorHandling;
 using Ordering.Application;
@@ -6,6 +7,8 @@ using Ordering.Infrastructure;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddServiceDefaults("ordering");
 
 builder.Services.AddOrderingApplication();
 builder.Services.AddOrderingInfrastructure(builder.Configuration);
@@ -28,5 +31,6 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 	await app.Services.MigrateOrderingDatabaseAsync();
 
 app.MapOrderEndpoints();
+app.MapServiceDefaults();
 
 app.Run();

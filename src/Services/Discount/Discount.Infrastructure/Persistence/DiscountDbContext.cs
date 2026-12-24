@@ -1,3 +1,4 @@
+using BuildingBlocks.Inbox;
 using BuildingBlocks.Outbox;
 using Discount.Domain.Entities.Cancellations;
 using Discount.Domain.Entities.Coupons;
@@ -33,6 +34,7 @@ public sealed class DiscountDbContext : DbContext
 		modelBuilder.HasDefaultSchema(Schema);
 
 		modelBuilder.ApplyConfigurationsFromAssembly(typeof(DiscountDbContext).Assembly);
+		modelBuilder.ApplyConfiguration(new InboxMessageConfiguration());
 		modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
 	}
 }

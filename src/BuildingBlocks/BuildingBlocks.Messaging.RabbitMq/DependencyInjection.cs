@@ -1,6 +1,7 @@
 using BuildingBlocks.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 namespace BuildingBlocks.Messaging.RabbitMq;
@@ -16,6 +17,11 @@ public static class DependencyInjection
 
 		services.AddSingleton<RabbitMqConnectionProvider>();
 		services.AddSingleton<IEventBus, RabbitMqEventBus>();
+		services.AddSingleton<IDeadLetterQueues, RabbitMqDeadLetterQueues>();
+		services.TryAddScoped<IncomingMessageAccessor>();
+
+		services.AddHealthChecks()
+			.AddCheck<RabbitMqHealthCheck>("rabbitmq", timeout: TimeSpan.FromSeconds(5));
 
 		return services;
 	}
@@ -27,6 +33,8 @@ public static class DependencyInjection
 		where THandler : class, IIntegrationEventHandler<TEvent>
 	{
 		services.AddScoped<IIntegrationEventHandler<TEvent>, THandler>();
+
+		services.Configure<ConsumerQueueOptions>(queues => queues.Queues.Add(queueName));
 
 		services.AddSingleton<IHostedService>(provider =>
 			ActivatorUtilities.CreateInstance<RabbitMqConsumer<TEvent>>(

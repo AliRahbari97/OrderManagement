@@ -19,4 +19,16 @@ public sealed class RabbitMqOptions
 	public string Exchange { get; set; } = "ordermanagement.events";
 
 	public string DeadLetterExchange { get; set; } = "ordermanagement.dead-letter";
+
+	/// <summary>
+	/// How long to wait before each retry of a failed message. Leave unset for the defaults
+	/// (5 seconds, 30 seconds, 2 minutes); an empty list dead-letters a failed message at once.
+	/// </summary>
+	public TimeSpan[]? RetryDelays { get; set; }
+
+	public static IReadOnlyList<TimeSpan> DefaultRetryDelays { get; } =
+		[TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2)];
+
+	public IReadOnlyList<TimeSpan> EffectiveRetryDelays =>
+		RetryDelays ?? DefaultRetryDelays;
 }
