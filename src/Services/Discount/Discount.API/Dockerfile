@@ -7,6 +7,7 @@ COPY src/BuildingBlocks/BuildingBlocks.Application/BuildingBlocks.Application.cs
 COPY src/BuildingBlocks/BuildingBlocks.Contracts/BuildingBlocks.Contracts.csproj src/BuildingBlocks/BuildingBlocks.Contracts/
 COPY src/BuildingBlocks/BuildingBlocks.Messaging/BuildingBlocks.Messaging.csproj src/BuildingBlocks/BuildingBlocks.Messaging/
 COPY src/BuildingBlocks/BuildingBlocks.Messaging.RabbitMq/BuildingBlocks.Messaging.RabbitMq.csproj src/BuildingBlocks/BuildingBlocks.Messaging.RabbitMq/
+COPY src/BuildingBlocks/BuildingBlocks.Persistence/BuildingBlocks.Persistence.csproj src/BuildingBlocks/BuildingBlocks.Persistence/
 COPY src/BuildingBlocks/BuildingBlocks.Outbox/BuildingBlocks.Outbox.csproj src/BuildingBlocks/BuildingBlocks.Outbox/
 COPY src/Services/Discount/Discount.Domain/Discount.Domain.csproj src/Services/Discount/Discount.Domain/
 COPY src/Services/Discount/Discount.Application/Discount.Application.csproj src/Services/Discount/Discount.Application/

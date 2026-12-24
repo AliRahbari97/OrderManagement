@@ -1,7 +1,7 @@
-using BuildingBlocks.Application.Persistence;
 using BuildingBlocks.Contracts.Ordering;
 using BuildingBlocks.Messaging.RabbitMq;
 using BuildingBlocks.Outbox;
+using BuildingBlocks.Persistence;
 using Discount.Application.Evaluations.IntegrationEvents;
 using Discount.Application.Interfaces;
 using Discount.Application.Queries;
@@ -34,7 +34,7 @@ public static class DependencyInjection
 
 		services.TryAddSingleton(TimeProvider.System);
 
-		services.AddScoped<IUnitOfWork, UnitOfWork>();
+		services.AddEfCoreUnitOfWork<DiscountDbContext>();
 		services.AddScoped<ICouponRepository, CouponRepository>();
 		services.AddScoped<ICouponRedemptionRepository, CouponRedemptionRepository>();
 		services.AddScoped<IPromotionRepository, PromotionRepository>();

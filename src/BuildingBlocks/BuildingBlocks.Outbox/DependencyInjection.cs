@@ -1,3 +1,4 @@
+using BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,7 +9,7 @@ namespace BuildingBlocks.Outbox;
 public static class DependencyInjection
 {
 	/// <summary>
-	/// Registers the outbox writer and the background dispatcher for <typeparamref name="TDbContext"/>.
+	/// Registers the outbox writer as a unit of work hook and the background dispatcher for <typeparamref name="TDbContext"/>.
 	/// The context must apply <see cref="OutboxMessageConfiguration"/> and use the snake_case naming convention.
 	/// An <c>IEventBus</c> must be registered separately.
 	/// </summary>
@@ -23,7 +24,7 @@ public static class DependencyInjection
 
 		services.TryAddSingleton(TimeProvider.System);
 		services.AddSingleton<IDomainEventMapper, TMapper>();
-		services.AddScoped<DomainEventOutboxWriter<TDbContext>>();
+		services.AddScoped<IBeforeCommitHook<TDbContext>, DomainEventOutboxWriter<TDbContext>>();
 		services.AddHostedService<OutboxDispatcher<TDbContext>>();
 
 		return services;
