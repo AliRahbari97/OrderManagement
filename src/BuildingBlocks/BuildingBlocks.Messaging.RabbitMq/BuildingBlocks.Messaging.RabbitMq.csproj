@@ -11,4 +11,8 @@
     <ProjectReference Include="..\BuildingBlocks.Messaging\BuildingBlocks.Messaging.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="BuildingBlocks.Messaging.Tests" />
+  </ItemGroup>
+
 </Project>

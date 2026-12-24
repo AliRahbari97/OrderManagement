@@ -29,6 +29,7 @@ internal static class RabbitMqTopology
 		RabbitMqOptions options,
 		string queueName,
 		string routingKey,
+		IReadOnlyList<TimeSpan> retryDelays,
 		CancellationToken cancellationToken)
 	{
 		await DeclareExchangesAsync(
@@ -68,6 +69,42 @@ internal static class RabbitMqTopology
 			queueName,
 			options.Exchange,
 			routingKey,
+			cancellationToken: cancellationToken);
+
+		foreach (var delay in retryDelays.Distinct())
+			await DeclareRetryQueueAsync(
+				channel,
+				queueName,
+				delay,
+				cancellationToken);
+	}
+
+	/// <summary>
+	/// A queue nobody consumes. Its messages expire after <paramref name="delay"/> and are dead-lettered through
+	/// the default exchange straight back to <paramref name="queueName"/>. One queue per delay keeps expiry in
+	/// order: every message in it waits the same time, so none is stuck behind a longer wait.
+	/// </summary>
+	private static async Task DeclareRetryQueueAsync(
+		IChannel channel,
+		string queueName,
+		TimeSpan delay,
+		CancellationToken cancellationToken)
+	{
+		var arguments = QuorumQueueArguments();
+		arguments["x-message-ttl"] = (long)delay.TotalMilliseconds;
+		arguments["x-dead-letter-exchange"] = string.Empty;
+		arguments["x-dead-letter-routing-key"] = queueName;
+
+		// Quorum queues only guarantee that an expired message is moved, not dropped, with this strategy.
+		arguments["x-dead-letter-strategy"] = "at-least-once";
+		arguments["x-overflow"] = "reject-publish";
+
+		await channel.QueueDeclareAsync(
+			RetryPolicy.RetryQueueName(queueName, delay),
+			durable: true,
+			exclusive: false,
+			autoDelete: false,
+			arguments: arguments,
 			cancellationToken: cancellationToken);
 	}
 

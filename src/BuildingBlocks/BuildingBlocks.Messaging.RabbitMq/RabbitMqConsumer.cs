@@ -16,6 +16,7 @@ internal sealed class RabbitMqConsumer<TEvent> : BackgroundService
 	private readonly RabbitMqConnectionProvider _connectionProvider;
 	private readonly IServiceScopeFactory _scopeFactory;
 	private readonly RabbitMqOptions _options;
+	private readonly RetryPolicy _retryPolicy;
 	private readonly ILogger<RabbitMqConsumer<TEvent>> _logger;
 	private readonly string _queueName;
 
@@ -29,6 +30,7 @@ internal sealed class RabbitMqConsumer<TEvent> : BackgroundService
 		_connectionProvider = connectionProvider;
 		_scopeFactory = scopeFactory;
 		_options = options.Value;
+		_retryPolicy = new RetryPolicy(_options.EffectiveRetryDelays);
 		_logger = logger;
 		_queueName = queueName;
 	}
@@ -64,11 +66,20 @@ internal sealed class RabbitMqConsumer<TEvent> : BackgroundService
 
 		await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
 
+		// Retries are published on their own channel with publisher confirms: the original is only
+		// acknowledged once RabbitMQ has stored the copy waiting for the next attempt.
+		await using var retryChannel = await connection.CreateChannelAsync(
+			new CreateChannelOptions(
+				publisherConfirmationsEnabled: true,
+				publisherConfirmationTrackingEnabled: true),
+			stoppingToken);
+
 		await RabbitMqTopology.DeclareConsumerQueueAsync(
 			channel,
 			_options,
 			_queueName,
 			TEvent.EventName,
+			_retryPolicy.Delays,
 			stoppingToken);
 
 		await channel.BasicQosAsync(
@@ -81,6 +92,7 @@ internal sealed class RabbitMqConsumer<TEvent> : BackgroundService
 
 		consumer.ReceivedAsync += (_, delivery) => HandleDeliveryAsync(
 			channel,
+			retryChannel,
 			delivery,
 			stoppingToken);
 
@@ -111,6 +123,7 @@ internal sealed class RabbitMqConsumer<TEvent> : BackgroundService
 
 	private async Task HandleDeliveryAsync(
 		IChannel channel,
+		IChannel retryChannel,
 		BasicDeliverEventArgs delivery,
 		CancellationToken stoppingToken)
 	{
@@ -118,13 +131,16 @@ internal sealed class RabbitMqConsumer<TEvent> : BackgroundService
 			delivery.BasicProperties.MessageId ?? string.Empty,
 			delivery.BasicProperties.Type ?? TEvent.EventName,
 			delivery.BasicProperties.CorrelationId,
-			delivery.Redelivered);
+			delivery.Redelivered,
+			_queueName,
+			RetryPolicy.ReadAttempt(delivery.BasicProperties.Headers));
 
 		using var logScope = _logger.BeginScope(new Dictionary<string, object?>
 		{
 			["MessageId"] = context.MessageId,
 			["EventName"] = context.EventName,
-			["CorrelationId"] = context.CorrelationId
+			["CorrelationId"] = context.CorrelationId,
+			["Attempt"] = context.Attempt
 		});
 
 		try
@@ -152,17 +168,104 @@ internal sealed class RabbitMqConsumer<TEvent> : BackgroundService
 		}
 		catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
 		{
+			await HandleFailureAsync(
+				channel,
+				retryChannel,
+				delivery,
+				context,
+				exception);
+		}
+	}
+
+	private async Task HandleFailureAsync(
+		IChannel channel,
+		IChannel retryChannel,
+		BasicDeliverEventArgs delivery,
+		IncomingMessageContext context,
+		Exception exception)
+	{
+		var delay = _retryPolicy.NextDelay(exception, context.Attempt);
+
+		if (delay is null)
+		{
 			_logger.LogError(
 				exception,
-				"Failed to handle {EventName} {MessageId}. Moving it to the dead-letter queue",
+				"Failed to handle {EventName} {MessageId} on attempt {Attempt}. Moving it to the dead-letter queue",
 				context.EventName,
-				context.MessageId);
+				context.MessageId,
+				context.Attempt);
 
 			await channel.BasicNackAsync(
 				delivery.DeliveryTag,
 				multiple: false,
 				requeue: false,
 				CancellationToken.None);
+
+			return;
 		}
+
+		try
+		{
+			await retryChannel.BasicPublishAsync(
+				exchange: string.Empty,
+				routingKey: RetryPolicy.RetryQueueName(_queueName, delay.Value),
+				mandatory: true,
+				basicProperties: RetryProperties(delivery.BasicProperties, context.Attempt + 1),
+				body: delivery.Body,
+				cancellationToken: CancellationToken.None);
+
+			await channel.BasicAckAsync(
+				delivery.DeliveryTag,
+				multiple: false,
+				CancellationToken.None);
+
+			_logger.LogWarning(
+				exception,
+				"Failed to handle {EventName} {MessageId} on attempt {Attempt}. Retrying in {Delay}",
+				context.EventName,
+				context.MessageId,
+				context.Attempt,
+				delay.Value);
+		}
+		catch (Exception retryException)
+		{
+			// The copy may not be stored, so the original must not be lost: give it back to the queue.
+			_logger.LogError(
+				retryException,
+				"Could not schedule a retry of {EventName} {MessageId}. Returning it to {Queue}",
+				context.EventName,
+				context.MessageId,
+				_queueName);
+
+			await channel.BasicNackAsync(
+				delivery.DeliveryTag,
+				multiple: false,
+				requeue: true,
+				CancellationToken.None);
+		}
+	}
+
+	private static BasicProperties RetryProperties(
+		IReadOnlyBasicProperties original,
+		int nextAttempt)
+	{
+		var headers = original.Headers is null
+			? new Dictionary<string, object?>()
+			: original.Headers
+				.Where(header => !RabbitMqHeaders.IsBrokerManaged(header.Key))
+				.ToDictionary(header => header.Key, header => header.Value);
+
+		headers[RetryPolicy.AttemptHeader] = nextAttempt;
+
+		return new BasicProperties
+		{
+			MessageId = original.MessageId,
+			Type = original.Type,
+			CorrelationId = original.CorrelationId,
+			ContentType = original.ContentType,
+			Timestamp = original.Timestamp,
+			DeliveryMode = DeliveryModes.Persistent,
+			Headers = headers
+		};
 	}
 }
