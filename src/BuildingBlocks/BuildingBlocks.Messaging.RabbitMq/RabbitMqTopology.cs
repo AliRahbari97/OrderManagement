@@ -37,7 +37,7 @@ internal static class RabbitMqTopology
 			options,
 			cancellationToken);
 
-		var deadLetterQueueName = $"{queueName}.dead-letter";
+		var deadLetterQueueName = DeadLetterQueueName(queueName);
 
 		await channel.QueueDeclareAsync(
 			deadLetterQueueName,
@@ -106,6 +106,11 @@ internal static class RabbitMqTopology
 			autoDelete: false,
 			arguments: arguments,
 			cancellationToken: cancellationToken);
+	}
+
+	public static string DeadLetterQueueName(string queueName)
+	{
+		return $"{queueName}.dead-letter";
 	}
 
 	private static Dictionary<string, object?> QuorumQueueArguments()

@@ -16,6 +16,7 @@ public static class DependencyInjection
 
 		services.AddSingleton<RabbitMqConnectionProvider>();
 		services.AddSingleton<IEventBus, RabbitMqEventBus>();
+		services.AddSingleton<IDeadLetterQueues, RabbitMqDeadLetterQueues>();
 
 		services.AddHealthChecks()
 			.AddCheck<RabbitMqHealthCheck>("rabbitmq", timeout: TimeSpan.FromSeconds(5));
@@ -30,6 +31,8 @@ public static class DependencyInjection
 		where THandler : class, IIntegrationEventHandler<TEvent>
 	{
 		services.AddScoped<IIntegrationEventHandler<TEvent>, THandler>();
+
+		services.Configure<ConsumerQueueOptions>(queues => queues.Queues.Add(queueName));
 
 		services.AddSingleton<IHostedService>(provider =>
 			ActivatorUtilities.CreateInstance<RabbitMqConsumer<TEvent>>(

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -39,6 +40,9 @@ public static class ServiceDefaults
 			Predicate = check => !check.Tags.Contains(LiveTag),
 			ResponseWriter = HealthReportWriter.WriteAsync
 		});
+
+		if (app.Configuration.GetValue<bool>(DeadLetterEndpoints.EnabledSetting))
+			app.MapDeadLetterEndpoints();
 
 		return app;
 	}
