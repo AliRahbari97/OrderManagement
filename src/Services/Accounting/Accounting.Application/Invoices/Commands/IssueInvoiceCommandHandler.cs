@@ -2,6 +2,7 @@ using Accounting.Application.Interfaces;
 using Accounting.Domain.Entities.Invoices;
 using Accounting.Domain.Services;
 using BuildingBlocks.Application.Commands;
+using BuildingBlocks.Application.Persistence;
 using BuildingBlocks.Domain;
 
 namespace Accounting.Application.Invoices.Commands;
@@ -10,18 +11,24 @@ public sealed class IssueInvoiceCommandHandler : ICommandHandler<IssueInvoiceCom
 {
 	private readonly IInvoiceRepository _invoiceRepository;
 	private readonly IJournalEntryRepository _journalEntryRepository;
-	private readonly IInvoiceNumberGenerator _invoiceNumberGenerator;
+	private readonly IDocumentNumberGenerator _numberGenerator;
+	private readonly IOrderCancellationRepository _cancellationRepository;
+	private readonly ITransactionLock _orderLock;
 	private readonly TimeProvider _timeProvider;
 
 	public IssueInvoiceCommandHandler(
 		IInvoiceRepository invoiceRepository,
 		IJournalEntryRepository journalEntryRepository,
-		IInvoiceNumberGenerator invoiceNumberGenerator,
+		IDocumentNumberGenerator numberGenerator,
+		IOrderCancellationRepository cancellationRepository,
+		ITransactionLock orderLock,
 		TimeProvider timeProvider)
 	{
 		_invoiceRepository = invoiceRepository;
 		_journalEntryRepository = journalEntryRepository;
-		_invoiceNumberGenerator = invoiceNumberGenerator;
+		_numberGenerator = numberGenerator;
+		_cancellationRepository = cancellationRepository;
+		_orderLock = orderLock;
 		_timeProvider = timeProvider;
 	}
 
@@ -29,12 +36,21 @@ public sealed class IssueInvoiceCommandHandler : ICommandHandler<IssueInvoiceCom
 		IssueInvoiceCommand command,
 		CancellationToken cancellationToken = default)
 	{
+		// Waits for a cancellation of the same order that is being handled right now.
+		await _orderLock.AcquireAsync(
+			command.OrderId,
+			cancellationToken);
+
 		if (await _invoiceRepository.ExistsForOrderAsync(command.OrderId, cancellationToken))
+			return;
+
+		// The cancellation overtook the confirmation: the order is gone, so it is never invoiced.
+		if (await _cancellationRepository.ExistsForOrderAsync(command.OrderId, cancellationToken))
 			return;
 
 		var issuedOnUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
-		var number = await _invoiceNumberGenerator.NextAsync(
+		var number = await _numberGenerator.NextInvoiceNumberAsync(
 			issuedOnUtc.Year,
 			cancellationToken);
 

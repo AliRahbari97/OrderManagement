@@ -1,3 +1,4 @@
+using Accounting.Domain.Entities.CreditNotes;
 using Accounting.Domain.Enums;
 using Accounting.Domain.Events;
 using Accounting.Domain.ValueObjects;
@@ -29,6 +30,8 @@ public class Invoice : AggregateRoot<Guid>
 	public InvoiceStatus Status { get; private set; }
 
 	public DateTime IssuedOnUtc { get; private set; }
+
+	public DateTime? CancelledOnUtc { get; private set; }
 
 	public IReadOnlyCollection<InvoiceLine> Lines =>
 		_lines.AsReadOnly();
@@ -107,5 +110,28 @@ public class Invoice : AggregateRoot<Guid>
 			orderId));
 
 		return invoice;
+	}
+
+	/// <summary>
+	/// Cancels the invoice with a credit note for its full amount. The invoice itself is kept unchanged
+	/// apart from its status: the credit note is the record of the cancellation.
+	/// </summary>
+	public CreditNote Cancel(
+		CreditNoteNumber creditNoteNumber,
+		DateTime cancelledOnUtc)
+	{
+		ArgumentNullException.ThrowIfNull(creditNoteNumber);
+
+		if (Status == InvoiceStatus.Cancelled)
+			throw new DomainException(
+				$"Invoice {Number} is already cancelled.");
+
+		Status = InvoiceStatus.Cancelled;
+		CancelledOnUtc = cancelledOnUtc;
+
+		return CreditNote.For(
+			this,
+			creditNoteNumber,
+			cancelledOnUtc);
 	}
 }

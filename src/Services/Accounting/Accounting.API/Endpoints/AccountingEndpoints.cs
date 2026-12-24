@@ -15,6 +15,13 @@ public static class AccountingEndpoints
 		invoices.MapGet("/{invoiceId:guid}", GetInvoice);
 		invoices.MapGet("/by-order/{orderId:guid}", GetInvoiceByOrder);
 
+		var creditNotes = app.MapGroup("/api/credit-notes")
+			.WithTags("Credit notes");
+
+		creditNotes.MapGet("/", ListCreditNotes);
+		creditNotes.MapGet("/{creditNoteId:guid}", GetCreditNote);
+		creditNotes.MapGet("/by-order/{orderId:guid}", GetCreditNoteByOrder);
+
 		var ledger = app.MapGroup("/api/ledger")
 			.WithTags("Ledger");
 
@@ -67,6 +74,51 @@ public static class AccountingEndpoints
 		return invoice is null
 			? TypedResults.NotFound()
 			: TypedResults.Ok(invoice);
+	}
+
+	private static async Task<Ok<PagedResult<CreditNoteDto>>> ListCreditNotes(
+		Guid? customerId,
+		int? page,
+		int? pageSize,
+		IAccountingQueries queries,
+		CancellationToken cancellationToken)
+	{
+		var result = await queries.ListCreditNotesAsync(
+			customerId,
+			new PageRequest(
+				page ?? 1,
+				pageSize ?? PageRequest.DefaultPageSize),
+			cancellationToken);
+
+		return TypedResults.Ok(result);
+	}
+
+	private static async Task<Results<Ok<CreditNoteDto>, NotFound>> GetCreditNote(
+		Guid creditNoteId,
+		IAccountingQueries queries,
+		CancellationToken cancellationToken)
+	{
+		var creditNote = await queries.GetCreditNoteAsync(
+			creditNoteId,
+			cancellationToken);
+
+		return creditNote is null
+			? TypedResults.NotFound()
+			: TypedResults.Ok(creditNote);
+	}
+
+	private static async Task<Results<Ok<CreditNoteDto>, NotFound>> GetCreditNoteByOrder(
+		Guid orderId,
+		IAccountingQueries queries,
+		CancellationToken cancellationToken)
+	{
+		var creditNote = await queries.GetCreditNoteByOrderAsync(
+			orderId,
+			cancellationToken);
+
+		return creditNote is null
+			? TypedResults.NotFound()
+			: TypedResults.Ok(creditNote);
 	}
 
 	private static async Task<Ok<PagedResult<JournalEntryDto>>> ListJournalEntries(

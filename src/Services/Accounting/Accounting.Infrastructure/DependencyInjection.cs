@@ -1,3 +1,4 @@
+using Accounting.Application.CreditNotes.IntegrationEvents;
 using Accounting.Application.Interfaces;
 using Accounting.Application.Invoices.IntegrationEvents;
 using Accounting.Application.Queries;
@@ -33,15 +34,21 @@ public static class DependencyInjection
 		services.TryAddSingleton(TimeProvider.System);
 
 		services.AddEfCoreUnitOfWork<AccountingDbContext>();
+		services.AddPostgresTransactionLock<AccountingDbContext>();
 		services.AddScoped<IInvoiceRepository, InvoiceRepository>();
 		services.AddScoped<IJournalEntryRepository, JournalEntryRepository>();
-		services.AddScoped<IInvoiceNumberGenerator, InvoiceNumberGenerator>();
+		services.AddScoped<ICreditNoteRepository, CreditNoteRepository>();
+		services.AddScoped<IOrderCancellationRepository, OrderCancellationRepository>();
+		services.AddScoped<IDocumentNumberGenerator, DocumentNumberGenerator>();
 		services.AddScoped<IAccountingQueries, AccountingQueries>();
 
 		services.AddRabbitMqMessaging(configuration);
 
 		services.AddIntegrationEventConsumer<OrderConfirmedV1, OrderConfirmedHandler>(
 			"accounting.order-confirmed");
+
+		services.AddIntegrationEventConsumer<OrderCancelledV1, OrderCancelledHandler>(
+			"accounting.order-cancelled");
 
 		return services;
 	}

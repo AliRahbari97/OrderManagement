@@ -1,10 +1,12 @@
-using System.Text.RegularExpressions;
 using BuildingBlocks.Domain;
 
 namespace Accounting.Domain.ValueObjects;
 
-public sealed partial class InvoiceNumber : ValueObject
+public sealed class InvoiceNumber : ValueObject
 {
+	/// <summary>The numbering series: invoice numbers are gap-free per series and year.</summary>
+	public const string Series = "INV";
+
 	private InvoiceNumber(string value)
 	{
 		Value = value;
@@ -16,22 +18,12 @@ public sealed partial class InvoiceNumber : ValueObject
 		int year,
 		long sequence)
 	{
-		if (year is < 2000 or > 9999)
-			throw new ArgumentOutOfRangeException(
-				nameof(year),
-				"Year must have four digits.");
-
-		if (sequence is < 1 or > 999_999)
-			throw new ArgumentOutOfRangeException(
-				nameof(sequence),
-				"Sequence must be between 1 and 999999.");
-
-		return new InvoiceNumber($"INV-{year}-{sequence:D6}");
+		return new InvoiceNumber(DocumentNumberFormat.Format(Series, year, sequence));
 	}
 
 	public static InvoiceNumber From(string value)
 	{
-		if (string.IsNullOrWhiteSpace(value) || !Format().IsMatch(value))
+		if (!DocumentNumberFormat.IsValid(Series, value))
 			throw new ArgumentException(
 				$"'{value}' is not a valid invoice number.",
 				nameof(value));
@@ -48,7 +40,4 @@ public sealed partial class InvoiceNumber : ValueObject
 	{
 		yield return Value;
 	}
-
-	[GeneratedRegex(@"^INV-\d{4}-\d{6}$")]
-	private static partial Regex Format();
 }

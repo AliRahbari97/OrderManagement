@@ -1,3 +1,4 @@
+using Accounting.Application.CreditNotes.Commands;
 using Accounting.Application.Interfaces;
 using Accounting.Application.Invoices.Commands;
 using Accounting.Application.Tests.Fakes;
@@ -19,7 +20,10 @@ public class DependencyInjectionTests
 		services.AddSingleton<TimeProvider>(new FixedTimeProvider(DateTimeOffset.UtcNow));
 		services.AddScoped<IInvoiceRepository, FakeInvoiceRepository>();
 		services.AddScoped<IJournalEntryRepository, FakeJournalEntryRepository>();
-		services.AddScoped<IInvoiceNumberGenerator, FakeInvoiceNumberGenerator>();
+		services.AddScoped<IDocumentNumberGenerator, FakeDocumentNumberGenerator>();
+		services.AddScoped<ICreditNoteRepository, FakeCreditNoteRepository>();
+		services.AddScoped<IOrderCancellationRepository, FakeOrderCancellationRepository>();
+		services.AddScoped<ITransactionLock, FakeTransactionLock>();
 		services.AddScoped<IUnitOfWork, NoOpUnitOfWork>();
 		services.AddAccountingApplication();
 
@@ -34,6 +38,9 @@ public class DependencyInjectionTests
 		var handler = scope.ServiceProvider.GetRequiredService<ICommandHandler<IssueInvoiceCommand>>();
 
 		Assert.IsType<LoggingCommandHandlerDecorator<IssueInvoiceCommand>>(handler);
+
+		Assert.IsType<LoggingCommandHandlerDecorator<CancelOrderInvoiceCommand>>(
+			scope.ServiceProvider.GetRequiredService<ICommandHandler<CancelOrderInvoiceCommand>>());
 	}
 
 	private sealed class NoOpUnitOfWork : IUnitOfWork
