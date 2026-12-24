@@ -22,6 +22,7 @@ Shared code lives in building blocks that every service references:
 | BuildingBlocks.Contracts | Versioned integration events | Application layers |
 | BuildingBlocks.Messaging | `IEventBus`, `IIntegrationEventHandler`, serialization | Application layers |
 | BuildingBlocks.Messaging.RabbitMq | RabbitMQ publisher, consumers, topology | Infrastructure layers |
+| BuildingBlocks.Persistence | `EfCoreUnitOfWork<TDbContext>`, `IBeforeCommitHook<TDbContext>` | Infrastructure layers |
 | BuildingBlocks.Outbox | Outbox message, writer and dispatcher for EF Core | Infrastructure layers |
 
 Application layers never reference RabbitMQ. Only infrastructure does.
@@ -40,6 +41,8 @@ LoggingCommandHandlerDecorator
 
 - **Logging** records the command name, duration and failures.
 - **Unit of work** opens a database transaction before the handler runs, saves and commits after it succeeds, and rolls back if it throws.
+
+Every service uses the same `EfCoreUnitOfWork<TDbContext>` from `BuildingBlocks.Persistence`, registered with `AddEfCoreUnitOfWork<TDbContext>()`. It knows nothing about messaging. Work that must happen just before saving, inside the transaction, plugs in as an `IBeforeCommitHook<TDbContext>`; the outbox writer is one.
 
 The transaction covers the whole handler, not only the final save. Accounting needs this: the invoice number is taken from the database during the handler and must roll back together with the invoice.
 
@@ -83,7 +86,7 @@ Saving an order and publishing an event are two different systems. If the servic
 
 Ordering and Discount avoid this with an outbox, shared through `BuildingBlocks.Outbox`:
 
-1. When the unit of work commits, the domain events of every tracked aggregate are converted into integration events and inserted into the service's `outbox_messages` table **in the same transaction** as the change. Each service supplies an `IDomainEventMapper` that decides which domain events are published and how.
+1. When the unit of work commits, the outbox writer runs as a before-commit hook: the domain events of every tracked aggregate are converted into integration events and inserted into the service's `outbox_messages` table **in the same transaction** as the change. Each service supplies an `IDomainEventMapper` that decides which domain events are published and how.
 2. `OutboxDispatcher<TDbContext>` reads unpublished rows every few seconds, publishes them and marks them as processed.
 3. Rows are locked with `FOR UPDATE SKIP LOCKED`, so several instances of the service can dispatch in parallel without publishing a message twice.
 4. If publishing fails, the error and attempt count are recorded and the batch stops, which keeps the original order. The message is retried on the next run.
@@ -189,7 +192,7 @@ A business rule violation is a `422`: the request is well formed, but the domain
 | Domain Event | `OrderPlacedDomainEvent` and others | The aggregate records what happened without knowing who reacts |
 | Null Object | `AppliedDiscount.None` | "No discount" is a real value, not a `null` check |
 | Repository | `IOrderRepository` | The domain and application layers do not know about EF Core |
-| Unit of Work | `IUnitOfWork` | All changes of one use case are saved in one transaction |
+| Unit of Work | `IUnitOfWork`, `EfCoreUnitOfWork<TDbContext>` | All changes of one use case are saved in one transaction |
 | Decorator | Command handler pipeline | Logging and saving are added without changing any handler |
 | CQRS | `IOrderQueries` | Reads are fast projections; writes go through business rules |
 | Optimistic Concurrency | `xmin` row version | Concurrent changes to one order are detected instead of overwritten |

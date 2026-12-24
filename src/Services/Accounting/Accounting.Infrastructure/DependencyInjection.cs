@@ -4,9 +4,9 @@ using Accounting.Application.Queries;
 using Accounting.Infrastructure.Persistence.Queries;
 using Accounting.Infrastructure.Persistence.Repositories;
 using Accounting.Infrastructure.Persistence;
-using BuildingBlocks.Application.Persistence;
 using BuildingBlocks.Contracts.Ordering;
 using BuildingBlocks.Messaging.RabbitMq;
+using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,7 +32,7 @@ public static class DependencyInjection
 
 		services.TryAddSingleton(TimeProvider.System);
 
-		services.AddScoped<IUnitOfWork, UnitOfWork>();
+		services.AddEfCoreUnitOfWork<AccountingDbContext>();
 		services.AddScoped<IInvoiceRepository, InvoiceRepository>();
 		services.AddScoped<IJournalEntryRepository, JournalEntryRepository>();
 		services.AddScoped<IInvoiceNumberGenerator, InvoiceNumberGenerator>();

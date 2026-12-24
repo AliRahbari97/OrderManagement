@@ -1,9 +1,14 @@
 using BuildingBlocks.Domain;
+using BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace BuildingBlocks.Outbox;
 
-public sealed class DomainEventOutboxWriter<TDbContext>
+/// <summary>
+/// Turns the domain events of the tracked aggregates into outbox messages, just before the unit of work saves,
+/// so they are committed in the same transaction as the change that raised them.
+/// </summary>
+public sealed class DomainEventOutboxWriter<TDbContext> : IBeforeCommitHook<TDbContext>
 	where TDbContext : DbContext
 {
 	private readonly TDbContext _dbContext;
@@ -18,6 +23,11 @@ public sealed class DomainEventOutboxWriter<TDbContext>
 		_dbContext = dbContext;
 		_mapper = mapper;
 		_timeProvider = timeProvider;
+	}
+
+	public void BeforeCommit()
+	{
+		WritePendingDomainEvents();
 	}
 
 	public void WritePendingDomainEvents()

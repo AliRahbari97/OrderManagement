@@ -34,6 +34,7 @@ src/
     BuildingBlocks.Contracts           Versioned integration events shared between services
     BuildingBlocks.Messaging           Messaging abstractions: IEventBus, IIntegrationEventHandler
     BuildingBlocks.Messaging.RabbitMq  RabbitMQ publisher, consumers and topology
+    BuildingBlocks.Persistence         EF Core unit of work shared by every service
     BuildingBlocks.Outbox              Transactional outbox for EF Core: writer and dispatcher
   Services/
     Ordering/
@@ -52,7 +53,7 @@ src/
       Accounting.Infrastructure        EF Core, gap-free invoice numbering, RabbitMQ wiring
       Accounting.API                   HTTP endpoints for invoices and the ledger
 tests/
-  BuildingBlocks.*.Tests
+  BuildingBlocks.*.Tests             BuildingBlocks.Persistence.Tests runs on in-memory SQLite
   Ordering.Domain.Tests, Ordering.Application.Tests
   Discount.Domain.Tests, Discount.Application.Tests
   Accounting.Domain.Tests, Accounting.Application.Tests

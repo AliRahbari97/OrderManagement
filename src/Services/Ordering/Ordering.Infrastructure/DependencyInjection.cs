@@ -1,7 +1,7 @@
-using BuildingBlocks.Application.Persistence;
 using BuildingBlocks.Contracts.Discount;
 using BuildingBlocks.Messaging.RabbitMq;
 using BuildingBlocks.Outbox;
+using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,7 +34,7 @@ public static class DependencyInjection
 
 		services.TryAddSingleton(TimeProvider.System);
 
-		services.AddScoped<IUnitOfWork, UnitOfWork>();
+		services.AddEfCoreUnitOfWork<OrderingDbContext>();
 		services.AddScoped<IOrderRepository, OrderRepository>();
 		services.AddScoped<IOrderQueries, OrderQueries>();
 
