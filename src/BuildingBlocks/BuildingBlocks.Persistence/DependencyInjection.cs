@@ -15,14 +15,14 @@ public static class DependencyInjection
 		return services;
 	}
 
-	/// <summary>Adds a readiness check that the database of <typeparamref name="TDbContext"/> answers.</summary>
+	/// <summary>Adds a readiness check that the database of <typeparamref name="TDbContext"/> answers in time.</summary>
 	public static IServiceCollection AddDatabaseHealthCheck<TDbContext>(
 		this IServiceCollection services,
 		string name)
 		where TDbContext : DbContext
 	{
 		services.AddHealthChecks()
-			.AddDbContextCheck<TDbContext>(name);
+			.AddCheck<DatabaseHealthCheck<TDbContext>>(name);
 
 		return services;
 	}
