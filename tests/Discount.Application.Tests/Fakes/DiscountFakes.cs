@@ -1,4 +1,6 @@
+using BuildingBlocks.Application.Persistence;
 using Discount.Application.Interfaces;
+using Discount.Domain.Entities.Cancellations;
 using Discount.Domain.Entities.Coupons;
 using Discount.Domain.Entities.Evaluations;
 using Discount.Domain.Entities.Promotions;
@@ -16,9 +18,14 @@ public sealed class FakeCouponRepository : ICouponRepository
 		return Task.FromResult(Coupons.SingleOrDefault(coupon => coupon.Id == couponId));
 	}
 
-	public Task<Coupon?> GetByCodeAsync(CouponCode code, CancellationToken cancellationToken = default)
+	public Task<Coupon?> LockByCodeAsync(CouponCode code, CancellationToken cancellationToken = default)
 	{
 		return Task.FromResult(Coupons.SingleOrDefault(coupon => coupon.Code == code));
+	}
+
+	public Task<Coupon?> LockByIdAsync(Guid couponId, CancellationToken cancellationToken = default)
+	{
+		return GetByIdAsync(couponId, cancellationToken);
 	}
 
 	public Task<bool> ExistsWithCodeAsync(CouponCode code, CancellationToken cancellationToken = default)
@@ -44,6 +51,11 @@ public sealed class FakeCouponRedemptionRepository : ICouponRedemptionRepository
 			redemption.CouponId == couponId &&
 			redemption.CustomerId == customerId &&
 			redemption.Status == RedemptionStatus.Redeemed));
+	}
+
+	public Task<CouponRedemption?> GetByOrderAsync(Guid orderId, CancellationToken cancellationToken = default)
+	{
+		return Task.FromResult(Redemptions.SingleOrDefault(redemption => redemption.OrderId == orderId));
 	}
 
 	public Task AddAsync(CouponRedemption redemption, CancellationToken cancellationToken = default)
@@ -92,6 +104,35 @@ public sealed class FakeDiscountEvaluationRepository : IDiscountEvaluationReposi
 	public Task AddAsync(DiscountEvaluation evaluation, CancellationToken cancellationToken = default)
 	{
 		Evaluations.Add(evaluation);
+
+		return Task.CompletedTask;
+	}
+}
+
+public sealed class FakeOrderCancellationRepository : IOrderCancellationRepository
+{
+	public List<OrderCancellation> Cancellations { get; } = new();
+
+	public Task<bool> ExistsForOrderAsync(Guid orderId, CancellationToken cancellationToken = default)
+	{
+		return Task.FromResult(Cancellations.Any(cancellation => cancellation.OrderId == orderId));
+	}
+
+	public Task AddAsync(OrderCancellation cancellation, CancellationToken cancellationToken = default)
+	{
+		Cancellations.Add(cancellation);
+
+		return Task.CompletedTask;
+	}
+}
+
+public sealed class FakeTransactionLock : ITransactionLock
+{
+	public List<Guid> AcquiredKeys { get; } = new();
+
+	public Task AcquireAsync(Guid key, CancellationToken cancellationToken = default)
+	{
+		AcquiredKeys.Add(key);
 
 		return Task.CompletedTask;
 	}

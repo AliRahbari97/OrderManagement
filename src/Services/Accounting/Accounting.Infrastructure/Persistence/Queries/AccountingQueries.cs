@@ -1,4 +1,5 @@
 using Accounting.Application.Queries;
+using Accounting.Domain.Entities.CreditNotes;
 using Accounting.Domain.Entities.Invoices;
 using Accounting.Domain.Enums;
 using Accounting.Domain.ValueObjects;
@@ -61,6 +62,47 @@ internal sealed class AccountingQueries : IAccountingQueries
 			.ToListAsync(cancellationToken);
 
 		return new PagedResult<InvoiceSummaryDto>(
+			items,
+			page.Page,
+			page.PageSize,
+			totalCount);
+	}
+
+	public Task<CreditNoteDto?> GetCreditNoteAsync(
+		Guid creditNoteId,
+		CancellationToken cancellationToken = default)
+	{
+		return ProjectCreditNotes(_dbContext.CreditNotes.Where(creditNote => creditNote.Id == creditNoteId))
+			.SingleOrDefaultAsync(cancellationToken);
+	}
+
+	public Task<CreditNoteDto?> GetCreditNoteByOrderAsync(
+		Guid orderId,
+		CancellationToken cancellationToken = default)
+	{
+		return ProjectCreditNotes(_dbContext.CreditNotes.Where(creditNote => creditNote.OrderId == orderId))
+			.SingleOrDefaultAsync(cancellationToken);
+	}
+
+	public async Task<PagedResult<CreditNoteDto>> ListCreditNotesAsync(
+		Guid? customerId,
+		PageRequest page,
+		CancellationToken cancellationToken = default)
+	{
+		var creditNotes = _dbContext.CreditNotes.AsQueryable();
+
+		if (customerId is not null)
+			creditNotes = creditNotes.Where(creditNote => creditNote.CustomerId == customerId);
+
+		var totalCount = await creditNotes.CountAsync(cancellationToken);
+
+		var items = await ProjectCreditNotes(creditNotes
+				.OrderByDescending(creditNote => creditNote.Id)
+				.Skip(page.Skip)
+				.Take(page.PageSize))
+			.ToListAsync(cancellationToken);
+
+		return new PagedResult<CreditNoteDto>(
 			items,
 			page.Page,
 			page.PageSize,
@@ -156,6 +198,23 @@ internal sealed class AccountingQueries : IAccountingQueries
 			.ToList();
 
 		return new TrialBalanceDto(lines);
+	}
+
+	private static IQueryable<CreditNoteDto> ProjectCreditNotes(IQueryable<CreditNote> creditNotes)
+	{
+		return creditNotes
+			.AsNoTracking()
+			.Select(creditNote => new CreditNoteDto(
+				creditNote.Id,
+				creditNote.Number.Value,
+				creditNote.InvoiceId,
+				creditNote.InvoiceNumber.Value,
+				creditNote.OrderId,
+				creditNote.CustomerId,
+				creditNote.Currency,
+				creditNote.IssuedOnUtc,
+				creditNote.Subtotal.Amount,
+				creditNote.Discount.Amount));
 	}
 
 	private static IQueryable<InvoiceDto> ProjectInvoices(IQueryable<Invoice> invoices)

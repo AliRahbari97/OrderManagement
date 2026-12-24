@@ -8,6 +8,14 @@ GET {{baseUrl}}/api/invoices/by-order/00000000-0000-0000-0000-000000000000
 
 ###
 
+GET {{baseUrl}}/api/credit-notes?page=1&pageSize=20
+
+###
+
+GET {{baseUrl}}/api/credit-notes/by-order/00000000-0000-0000-0000-000000000000
+
+###
+
 GET {{baseUrl}}/api/ledger/journal-entries
 
 ###

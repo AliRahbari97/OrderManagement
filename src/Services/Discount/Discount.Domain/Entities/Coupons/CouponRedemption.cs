@@ -26,6 +26,8 @@ public class CouponRedemption : AggregateRoot<Guid>
 
 	public DateTime RedeemedOnUtc { get; private set; }
 
+	public DateTime? ReleasedOnUtc { get; private set; }
+
 	internal static CouponRedemption Create(
 		Guid couponId,
 		Guid orderId,
@@ -53,5 +55,11 @@ public class CouponRedemption : AggregateRoot<Guid>
 			Status = RedemptionStatus.Redeemed,
 			RedeemedOnUtc = redeemedOnUtc
 		};
+	}
+
+	internal void Release(DateTime releasedOnUtc)
+	{
+		Status = RedemptionStatus.Released;
+		ReleasedOnUtc = releasedOnUtc;
 	}
 }

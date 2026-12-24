@@ -2,6 +2,7 @@ using BuildingBlocks.Contracts.Ordering;
 using BuildingBlocks.Messaging.RabbitMq;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Persistence;
+using Discount.Application.Cancellations.IntegrationEvents;
 using Discount.Application.Evaluations.IntegrationEvents;
 using Discount.Application.Interfaces;
 using Discount.Application.Queries;
@@ -35,16 +36,21 @@ public static class DependencyInjection
 		services.TryAddSingleton(TimeProvider.System);
 
 		services.AddEfCoreUnitOfWork<DiscountDbContext>();
+		services.AddPostgresTransactionLock<DiscountDbContext>();
 		services.AddScoped<ICouponRepository, CouponRepository>();
 		services.AddScoped<ICouponRedemptionRepository, CouponRedemptionRepository>();
 		services.AddScoped<IPromotionRepository, PromotionRepository>();
 		services.AddScoped<IDiscountEvaluationRepository, DiscountEvaluationRepository>();
+		services.AddScoped<IOrderCancellationRepository, OrderCancellationRepository>();
 		services.AddScoped<IDiscountQueries, DiscountQueries>();
 
 		services.AddRabbitMqMessaging(configuration);
 
 		services.AddIntegrationEventConsumer<OrderPlacedV1, OrderPlacedHandler>(
 			"discount.order-placed");
+
+		services.AddIntegrationEventConsumer<OrderCancelledV1, OrderCancelledHandler>(
+			"discount.order-cancelled");
 
 		services.AddTransactionalOutbox<DiscountDbContext, DiscountDomainEventMapper>(configuration);
 

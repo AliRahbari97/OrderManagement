@@ -14,4 +14,14 @@ public static class DependencyInjection
 
 		return services;
 	}
+
+	/// <summary>Registers <see cref="ITransactionLock"/> for a context that uses PostgreSQL.</summary>
+	public static IServiceCollection AddPostgresTransactionLock<TDbContext>(
+		this IServiceCollection services)
+		where TDbContext : DbContext
+	{
+		services.AddScoped<ITransactionLock, PostgresTransactionLock<TDbContext>>();
+
+		return services;
+	}
 }

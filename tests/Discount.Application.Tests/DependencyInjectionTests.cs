@@ -22,6 +22,8 @@ public class DependencyInjectionTests
 		services.AddScoped<ICouponRedemptionRepository, FakeCouponRedemptionRepository>();
 		services.AddScoped<IPromotionRepository, FakePromotionRepository>();
 		services.AddScoped<IDiscountEvaluationRepository, FakeDiscountEvaluationRepository>();
+		services.AddScoped<IOrderCancellationRepository, FakeOrderCancellationRepository>();
+		services.AddScoped<ITransactionLock, FakeTransactionLock>();
 		services.AddScoped<IUnitOfWork, NoOpUnitOfWork>();
 		services.AddDiscountApplication();
 

@@ -26,6 +26,15 @@ internal sealed class CouponRedemptionRepository : ICouponRedemptionRepository
 			cancellationToken);
 	}
 
+	public Task<CouponRedemption?> GetByOrderAsync(
+		Guid orderId,
+		CancellationToken cancellationToken = default)
+	{
+		return _dbContext.CouponRedemptions.SingleOrDefaultAsync(
+			redemption => redemption.OrderId == orderId,
+			cancellationToken);
+	}
+
 	public async Task AddAsync(
 		CouponRedemption redemption,
 		CancellationToken cancellationToken = default)

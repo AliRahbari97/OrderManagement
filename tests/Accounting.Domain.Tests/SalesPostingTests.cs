@@ -47,6 +47,29 @@ public class SalesPostingTests
 		Assert.Equal(Euros(300m), entry.TotalDebit);
 	}
 
+	[Theory]
+	[InlineData(100)]
+	[InlineData(0)]
+	[InlineData(1000)]
+	public void CreditNote_ShouldPostTheInvoiceEntryWithSidesSwapped(int discount)
+	{
+		var invoice = IssueInvoice(discount, (500m, 2));
+		var invoiceEntry = SalesPosting.ForIssuedInvoice(invoice);
+		var creditNote = invoice.Cancel(CreditNoteNumber.Create(2026, 1), IssuedOn.AddDays(1));
+
+		var reversal = SalesPosting.ForCreditNote(creditNote);
+
+		Assert.Equal("CN-2026-000001", reversal.Reference);
+		Assert.Equal(reversal.TotalDebit, reversal.TotalCredit);
+		Assert.Equal(
+			invoiceEntry.Lines
+				.Select(line => (line.AccountCode, Side: line.Side == EntrySide.Debit ? EntrySide.Credit : EntrySide.Debit, line.Amount))
+				.OrderBy(line => line.AccountCode),
+			reversal.Lines
+				.Select(line => (line.AccountCode, line.Side, line.Amount))
+				.OrderBy(line => line.AccountCode));
+	}
+
 	private static Money AmountOf(
 		JournalEntry entry,
 		LedgerAccount account,

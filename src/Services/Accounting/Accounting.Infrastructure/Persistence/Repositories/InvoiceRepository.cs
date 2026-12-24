@@ -22,6 +22,17 @@ internal sealed class InvoiceRepository : IInvoiceRepository
 			cancellationToken);
 	}
 
+	public Task<Invoice?> GetByOrderAsync(
+		Guid orderId,
+		CancellationToken cancellationToken = default)
+	{
+		return _dbContext.Invoices
+			.Include(invoice => invoice.Lines)
+			.SingleOrDefaultAsync(
+				invoice => invoice.OrderId == orderId,
+				cancellationToken);
+	}
+
 	public async Task AddAsync(
 		Invoice invoice,
 		CancellationToken cancellationToken = default)

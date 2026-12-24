@@ -146,6 +146,42 @@ public class CouponTests
 		Assert.True(coupon.CheckEligibility(Euros(100m), 0, Now).IsEligible);
 	}
 
+	[Fact]
+	public void ReleaseRedemption_ShouldGiveTheUseBack()
+	{
+		var coupon = CreateCoupon(maxRedemptions: 1);
+		var redemption = coupon.Redeem(Guid.NewGuid(), Guid.NewGuid(), Euros(100m), 0, Now);
+
+		coupon.ReleaseRedemption(redemption, Now.AddHours(1));
+
+		Assert.Equal(0, coupon.RedemptionCount);
+		Assert.Equal(RedemptionStatus.Released, redemption.Status);
+		Assert.Equal(Now.AddHours(1), redemption.ReleasedOnUtc);
+		Assert.True(coupon.CheckEligibility(Euros(100m), 0, Now).IsEligible);
+	}
+
+	[Fact]
+	public void ReleaseRedemption_Twice_ShouldOnlyCountOnce()
+	{
+		var coupon = CreateCoupon();
+		var kept = coupon.Redeem(Guid.NewGuid(), Guid.NewGuid(), Euros(100m), 0, Now);
+		var released = coupon.Redeem(Guid.NewGuid(), Guid.NewGuid(), Euros(100m), 0, Now);
+
+		coupon.ReleaseRedemption(released, Now);
+		coupon.ReleaseRedemption(released, Now);
+
+		Assert.Equal(1, coupon.RedemptionCount);
+		Assert.Equal(RedemptionStatus.Redeemed, kept.Status);
+	}
+
+	[Fact]
+	public void ReleaseRedemption_OfAnotherCoupon_ShouldThrow()
+	{
+		var redemption = CreateCoupon("OTHER").Redeem(Guid.NewGuid(), Guid.NewGuid(), Euros(100m), 0, Now);
+
+		Assert.Throws<ArgumentException>(() => CreateCoupon().ReleaseRedemption(redemption, Now));
+	}
+
 	private static void AssertRejected(
 		Discount.Domain.Entities.Coupons.CouponEligibility eligibility,
 		string expectedReason)

@@ -84,6 +84,7 @@
 - `MinimumOrderAmount`, `MaxRedemptions`, `MaxRedemptionsPerCustomer` (all optional), `IsActive`
 - `RedemptionCount`, protected by optimistic concurrency
 - `Redeem` checks every rule again and creates the redemption
+- `ReleaseRedemption` gives a use back: the redemption becomes `Released`, the counter goes down, and the use no longer counts towards either limit. Releasing twice has no effect.
 
 **CouponRedemption**
 - `CouponId`, `OrderId` (unique), `CustomerId`, discount amount, `Status` (`Redeemed`, `Released`)
@@ -92,6 +93,10 @@ Redemptions are a separate aggregate on purpose. A popular coupon can be redeeme
 
 **Promotion**
 - An automatic discount, for example 5% off orders of at least 100 EUR: name, `DiscountValue`, `ValidityPeriod`, optional `MinimumOrderAmount`, `IsActive`.
+
+**OrderCancellation**
+- Records that an order was cancelled, and which redemption was released because of it.
+- At most one per order. A late `OrderPlaced` for a cancelled order is ignored.
 
 **DiscountEvaluation**
 - The discount decided for one order: the outcome (`Applied` or `CouponRejected`), the amount, the coupon or promotion that won, or the rejection reason.
@@ -126,7 +131,7 @@ Takes the order snapshot (customer, subtotal, coupon code), the coupon for that 
 | Consumes | Publishes |
 |---|---|
 | `OrderPlacedV1`: evaluate and redeem | `DiscountAppliedV1` (amount may be zero) |
-| `OrderCancelledV1` (phase 5): release the redemption | `CouponRejectedV1` (with a reason) |
+| `OrderCancelledV1`: release the redemption, record the cancellation | `CouponRejectedV1` (with a reason) |
 
 ## Accounting
 
@@ -141,9 +146,16 @@ Financial records are never changed or deleted. A mistake or a cancellation is c
 - At most one invoice per order
 - `OrderId`, `CustomerId` and a snapshot of the lines and amounts
 - Status: `Issued`, `Cancelled` (only through a credit note)
+- `Cancel` issues the credit note. An invoice can be cancelled once.
 
 **CreditNote**
-- References the invoice it cancels. Partial refunds are out of scope.
+- `CreditNoteNumber` (sequential without gaps per year, for example `CN-2026-000001`)
+- References the invoice it cancels and copies its amounts. At most one per invoice; partial refunds are out of scope.
+- Created only by `Invoice.Cancel`, so a credit note cannot exist without a cancelled invoice.
+
+**OrderCancellation**
+- Records that an order was cancelled, and the credit note issued for it, if the order had been invoiced.
+- At most one per order. A late `OrderConfirmed` for a cancelled order issues no invoice: an order that was never invoiced needs no credit note.
 
 **JournalEntry**
 - At least two lines. Each line is either a debit or a credit, with a positive amount.
@@ -170,20 +182,28 @@ Dr  4100 Sales Discounts        100
                                 1000   1000
 ```
 
-When the order is cancelled, a credit note is issued and the same entry is posted with debits and credits swapped.
+When the order is cancelled, a credit note is issued and the same entry is posted with debits and credits swapped:
+
+```
+Dr  4000 Sales Revenue         1000
+    Cr  1100 Accounts Receivable      900
+    Cr  4100 Sales Discounts          100
+```
+
+Together the two entries leave every account where it was.
 
 ### Events
 
 | Consumes | Effect |
 |---|---|
 | `OrderConfirmedV1` | Issues the invoice and posts its journal entry |
-| `OrderCancelledV1` (phase 5) | Issues a credit note and posts the reversing entry |
+| `OrderCancelledV1` | Issues a credit note and posts the reversing entry, or only records the cancellation if there is no invoice |
 
 Accounting records `InvoiceIssued` as a domain event. It is not published yet because no other service needs it.
 
 The invoice recalculates its totals from the lines. If they do not match the total reported by Ordering, the message is rejected instead of posting a wrong amount.
 
-Messages can arrive out of order. `OrderCancelled` may reach Accounting before `OrderConfirmed`, so Accounting must handle a cancellation for an order it has not invoiced yet.
+Messages can arrive out of order. `OrderCancelled` may reach Accounting before `OrderConfirmed`; the cancellation record makes sure such an order is never invoiced.
 
 ## Business rules
 

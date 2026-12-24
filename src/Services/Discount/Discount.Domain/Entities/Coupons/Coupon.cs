@@ -1,4 +1,5 @@
 using BuildingBlocks.Domain;
+using Discount.Domain.Enums;
 using Discount.Domain.ValueObjects;
 
 namespace Discount.Domain.Entities.Coupons;
@@ -158,6 +159,30 @@ public class Coupon : AggregateRoot<Guid>
 			customerId,
 			CalculateDiscount(subtotal),
 			nowUtc);
+	}
+
+	/// <summary>
+	/// Gives a redemption back, for example because its order was cancelled. The use no longer counts
+	/// towards either limit. Releasing a redemption twice has no effect.
+	/// </summary>
+	public void ReleaseRedemption(
+		CouponRedemption redemption,
+		DateTime nowUtc)
+	{
+		ArgumentNullException.ThrowIfNull(redemption);
+
+		if (redemption.CouponId != Id)
+			throw new ArgumentException(
+				"The redemption belongs to another coupon.",
+				nameof(redemption));
+
+		if (redemption.Status == RedemptionStatus.Released)
+			return;
+
+		redemption.Release(nowUtc);
+
+		if (RedemptionCount > 0)
+			RedemptionCount--;
 	}
 
 	private CouponEligibility Reject(string reason)

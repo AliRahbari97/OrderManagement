@@ -1,3 +1,4 @@
+using Accounting.Domain.Entities.CreditNotes;
 using Accounting.Domain.Entities.Invoices;
 using Accounting.Domain.Entities.Journal;
 using Accounting.Domain.ValueObjects;
@@ -25,5 +26,30 @@ public static class SalesPosting
 		return entry
 			.Credit(LedgerAccount.SalesRevenue, invoice.Subtotal)
 			.Build();
+	}
+
+	/// <summary>
+	/// The reversal of <see cref="ForIssuedInvoice"/>: the same accounts and amounts with debits and credits
+	/// swapped, so the invoice and its credit note together leave every account where it was.
+	/// </summary>
+	public static JournalEntry ForCreditNote(CreditNote creditNote)
+	{
+		ArgumentNullException.ThrowIfNull(creditNote);
+
+		var entry = JournalEntry.Create(
+			creditNote.Number.Value,
+			$"Credit note {creditNote.Number} cancelling invoice {creditNote.InvoiceNumber} for order {creditNote.OrderId}",
+			creditNote.Currency,
+			creditNote.IssuedOnUtc);
+
+		entry.Debit(LedgerAccount.SalesRevenue, creditNote.Subtotal);
+
+		if (!creditNote.Total.IsZero)
+			entry.Credit(LedgerAccount.AccountsReceivable, creditNote.Total);
+
+		if (!creditNote.Discount.IsZero)
+			entry.Credit(LedgerAccount.SalesDiscounts, creditNote.Discount);
+
+		return entry.Build();
 	}
 }

@@ -18,11 +18,11 @@ Shared code lives in building blocks that every service references:
 | Building block | Contains | Used by |
 |---|---|---|
 | BuildingBlocks.Domain | `Entity`, `AggregateRoot`, `ValueObject`, `Money`, `DomainException` | Domain layers |
-| BuildingBlocks.Application | `ICommandHandler`, decorators, `IUnitOfWork`, paging | Application layers |
+| BuildingBlocks.Application | `ICommandHandler`, decorators, `IUnitOfWork`, `ITransactionLock`, paging | Application layers |
 | BuildingBlocks.Contracts | Versioned integration events | Application layers |
 | BuildingBlocks.Messaging | `IEventBus`, `IIntegrationEventHandler`, serialization | Application layers |
 | BuildingBlocks.Messaging.RabbitMq | RabbitMQ publisher, consumers, topology | Infrastructure layers |
-| BuildingBlocks.Persistence | `EfCoreUnitOfWork<TDbContext>`, `IBeforeCommitHook<TDbContext>` | Infrastructure layers |
+| BuildingBlocks.Persistence | `EfCoreUnitOfWork<TDbContext>`, `IBeforeCommitHook<TDbContext>`, `PostgresTransactionLock<TDbContext>` | Infrastructure layers |
 | BuildingBlocks.Outbox | Outbox message, writer and dispatcher for EF Core | Infrastructure layers |
 
 Application layers never reference RabbitMQ. Only infrastructure does.
@@ -53,17 +53,18 @@ Handlers are discovered and decorated with Scrutor. A mediator library was not u
 ### Topology
 
 ```
-                         ordermanagement.events (topic exchange)
-                                       |
-       routing key = event name, for example ordering.order-confirmed.v1
-                                       |
-        +-----------------------+-------------+-------------+-----------------------+
-        |                       |                           |                       |
-discount.order-placed  accounting.order-confirmed  ordering.discount-applied  ordering.coupon-rejected
-        |                       |                           |                       |
-   (on failure)            (on failure)                (on failure)            (on failure)
-        v                       v                           v                       v
-   .dead-letter            .dead-letter                .dead-letter            .dead-letter
+                              ordermanagement.events (topic exchange)
+                                            |
+                routing key = event name, for example ordering.order-confirmed.v1
+                                            |
+  ordering.order-placed.v1 ------------> discount.order-placed
+  ordering.order-confirmed.v1 ---------> accounting.order-confirmed
+  ordering.order-cancelled.v1 -----+---> discount.order-cancelled
+                                   +---> accounting.order-cancelled
+  discount.discount-applied.v1 --------> ordering.discount-applied
+  discount.coupon-rejected.v1 ---------> ordering.coupon-rejected
+
+  Every queue has a <queue>.dead-letter queue behind the ordermanagement.dead-letter exchange.
 ```
 
 - Publishers send every event to one topic exchange. The routing key is the event name.
@@ -103,19 +104,21 @@ Every integration event about an order uses the order id as its AMQP correlation
 
 ## Accounting
 
-### Gap-free invoice numbers
+### Gap-free document numbers
 
-Invoice numbers must be sequential without gaps. A PostgreSQL sequence is not enough: a number taken by a transaction that rolls back is lost.
+Invoice numbers (`INV-2026-000123`) and credit note numbers (`CN-2026-000001`) must each be sequential without gaps. A PostgreSQL sequence is not enough: a number taken by a transaction that rolls back is lost.
 
-Numbers come from `accounting.invoice_number_counters`, one row per year:
+Numbers come from `accounting.document_number_counters`, one row per series and year:
 
 ```sql
-INSERT INTO accounting.invoice_number_counters (year, last_number) VALUES (2026, 1)
-ON CONFLICT (year) DO UPDATE SET last_number = invoice_number_counters.last_number + 1
+INSERT INTO accounting.document_number_counters (series, year, last_number) VALUES ('INV', 2026, 1)
+ON CONFLICT (series, year) DO UPDATE SET last_number = document_number_counters.last_number + 1
 RETURNING last_number;
 ```
 
-The statement runs inside the transaction that also inserts the invoice. If the invoice fails, the counter rolls back with it. Two invoices issued at the same time wait for each other on the counter row, so no number is used twice.
+The statement runs inside the transaction that also inserts the document. If the document fails, the counter rolls back with it. Two documents of the same series issued at the same time wait for each other on the counter row, so no number is used twice.
+
+The table started as `invoice_number_counters` with one row per year. The migration that added credit notes renames it and fills the new `series` column with `INV`, instead of the drop and create EF generated, which would have restarted invoice numbering at 1.
 
 ### Invoice and journal entry in one transaction
 
@@ -147,7 +150,42 @@ Evaluating an order changes up to three aggregates: the coupon's redemption coun
 
 ### Coupon limits under concurrency
 
-Loading every redemption to check a limit would make a popular coupon too large to load. The coupon keeps a `RedemptionCount` instead, protected by its `xmin` row version. Two redemptions of the same coupon at the same time conflict, and only one commits. Because every redemption updates the coupon row, this also protects the per-customer limit, which is counted with a query.
+Loading every redemption to check a limit would make a popular coupon too large to load. The coupon keeps a `RedemptionCount` instead.
+
+Every message that changes the counter, a redemption or a release, first locks the coupon's row with `SELECT 1 ... FOR UPDATE` and only then loads the coupon. A second redemption or release of the same coupon waits for the first to commit and then reads its result, so the counter never goes past the limit and concurrent messages never fail. Because every use goes through the coupon row, this also protects the per-customer limit, which is counted with a query. The `xmin` row version stays as a safety net for the admin endpoints, which do not lock.
+
+The lock is a separate statement on purpose. Loading the coupon with `FromSql(... FOR UPDATE)` misses the `xmin` system column and cannot map the optional `MinimumOrderAmount` complex type.
+
+## Cancellation and compensation
+
+Cancelling an order cannot roll back what other services already did; each one compensates with a new action of its own:
+
+| Service | Compensation |
+|---|---|
+| Ordering | The order becomes `Cancelled`. A discount result that arrives later is ignored. |
+| Discount | The order's coupon redemption is released and the coupon's counter goes down. |
+| Accounting | The invoice gets a credit note for its full amount and the reversing journal entry. |
+
+### Out-of-order messages: cancellation records
+
+`OrderPlaced` and `OrderCancelled` travel on different queues, and so do `OrderConfirmed` and `OrderCancelled`. A cancellation can be handled before the message it should undo. A consumer that found nothing to compensate and forgot about it would then redeem a coupon or issue an invoice for an order that no longer exists.
+
+So Discount and Accounting both record an `OrderCancellation` (a tombstone), whether or not there was anything to compensate. `OrderPlaced` and `OrderConfirmed` check for it and do nothing for a cancelled order. Each context owns its own record; nothing is shared.
+
+| Order of arrival | Discount | Accounting |
+|---|---|---|
+| Placed or confirmed, then cancelled | Redeems, then releases | Invoices, then credits |
+| Cancelled, then placed or confirmed | Records the cancellation, then ignores `OrderPlaced` | Records the cancellation, then ignores `OrderConfirmed` |
+
+The cancellation record also makes `OrderCancelled` idempotent: a redelivered cancellation finds it and does nothing.
+
+### Concurrent messages about one order: the order lock
+
+Each service consumes its queues in parallel, so `OrderPlaced` and `OrderCancelled` for the same order can be handled at the same moment. Without coordination both could miss each other's work: the evaluation sees no cancellation, the cancellation sees no redemption, and the coupon stays redeemed.
+
+Both handlers therefore start with `ITransactionLock.AcquireAsync(orderId)`. In PostgreSQL this is `pg_advisory_xact_lock`: the second handler waits until the first commits, then sees its result. The database releases the lock when the transaction ends, so it cannot leak, and it works across instances of the service. Accounting uses the same lock for invoicing and crediting. The order lock is always taken before the coupon row lock, so the two can never deadlock.
+
+## Queries (CQRS)
 
 ## Queries (CQRS)
 
@@ -199,7 +237,10 @@ A business rule violation is a `422`: the request is well formed, but the domain
 | Adapter | `BuildingBlocks.Messaging.RabbitMq` | Application code depends on `IEventBus`, not on RabbitMQ |
 | Publish-Subscribe | Topic exchange with one queue per consumer | Publishers do not know who consumes their events |
 | Transactional Outbox | `BuildingBlocks.Outbox`, used by Ordering and Discount | Events are published if and only if the change was saved |
-| Idempotent Receiver | Invoice issuing, `DiscountEvaluation` | Duplicate messages do not create duplicate invoices or redemptions |
+| Idempotent Receiver | Invoice issuing, `DiscountEvaluation`, `OrderCancellation` | Duplicate messages do not create duplicate invoices, credit notes or redemptions |
+| Compensating Transaction | Coupon release, `CreditNote` and reversing entry | A cancellation is undone with new actions, never by changing history |
+| Tombstone | `OrderCancellation` in Discount and Accounting | A message that arrives after the cancellation it should precede is ignored |
+| Pessimistic Lock | `ITransactionLock` per order, `FOR UPDATE` on the coupon row | Concurrent messages wait for each other instead of missing or overwriting each other |
 | Dead Letter Channel | `.dead-letter` queues | A failing message is kept aside without blocking others |
 | Correlation Identifier | Order id as correlation id | One order can be traced across services |
 | Event-Carried State Transfer | `OrderConfirmedV1` with lines and amounts | Consumers do not call back into the publisher |

@@ -46,4 +46,5 @@ public sealed record DiscountEvaluationDto(
 	string? AppliedCouponCode,
 	Guid? PromotionId,
 	string? RejectionReason,
-	DateTime EvaluatedOnUtc);
+	DateTime EvaluatedOnUtc,
+	DateTime? OrderCancelledOnUtc);
